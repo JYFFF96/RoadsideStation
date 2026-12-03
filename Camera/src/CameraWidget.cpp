@@ -119,6 +119,7 @@ CameraWidget::CameraWidget(QWidget* parent) : QWidget(parent) {
     connect(disconnect_, &QPushButton::clicked, this, &CameraWidget::stopCamera);
     connect(detection_, &QPushButton::clicked, this, &CameraWidget::toggleDetection);
     connect(inference_, &QProcess::readyReadStandardOutput, this, &CameraWidget::readInferenceResults);
+    connect(inference_, &QProcess::readyReadStandardError, this, &CameraWidget::readInferenceErrors);
     connect(inference_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) { detectionStats_->setText("检测服务启动失败：请安装 Python 依赖"); detectionEnabled_ = false; detection_->setText("开启 YOLOv8 检测"); });
     connect(inference_, &QProcess::finished, this, [this](int, QProcess::ExitStatus) { detectionEnabled_ = false; detection_->setText("开启 YOLOv8 检测"); });
     connect(worker_, &CameraWorker::frameReady, this, &CameraWidget::showFrame);
@@ -264,8 +265,8 @@ void CameraWidget::sendFrameToInference(const QImage& frame) {
 }
 
 void CameraWidget::readInferenceResults() {
-    static QByteArray pending;
-    pending += inference_->readAllStandardOutput();
+    inferenceOutputBuffer_ += inference_->readAllStandardOutput();
+    QByteArray& pending = inferenceOutputBuffer_;
     while (true) {
         const int newline = pending.indexOf(char(10));
         if (newline < 0) break;
