@@ -18,3 +18,6 @@ __pycache__/
 Camera/config/camera.ini
 config/camera.ini
 .env
+
+# Private C++ camera credentials, never publish
+Camera/include/CameraPrivateCredentials.h
