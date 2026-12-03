@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QImage>
+#include <QByteArray>
 #include <QLabel>
 #include <QPushButton>
 #include <QTimer>
@@ -43,6 +44,7 @@ private slots:
     void updateStats();
     void toggleDetection();
     void readInferenceResults();
+    void readInferenceErrors();
     void sendFrameToInference(const QImage& frame);
 private:
     QString loadSource() const;
@@ -60,6 +62,10 @@ private:
     quint64 inferenceFrames_ = 0;
     double inferenceFps_ = 0.0;
     bool detectionEnabled_ = false;
+    bool inferenceReady_ = false;
+    bool inferenceBusy_ = false;
+    QByteArray inferenceOutputBuffer_;
+    QString inferenceErrorText_;
     QImage lastFrame_;
     CameraWorker* worker_ = nullptr;
     QTimer fpsTimer_;
