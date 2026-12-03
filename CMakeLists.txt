@@ -1,0 +1,24 @@
+cmake_minimum_required(VERSION 3.22)
+project(RoadsideStation VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+
+find_package(Qt6 REQUIRED COMPONENTS Widgets Network)
+
+add_executable(RoadsideStation
+    LiDARPerception/src/main.cpp
+    LiDARPerception/src/FairyMonitorWindow.cpp
+    LiDARPerception/include/FairyMonitorWindow.h
+    LiDARPerception/include/FairyProtocol.h
+)
+target_include_directories(RoadsideStation PRIVATE LiDARPerception/include)
+target_link_libraries(RoadsideStation PRIVATE Qt6::Widgets Qt6::Network)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(test_fairy_protocol LiDARPerception/tests/test_fairy_protocol.cpp)
+    target_include_directories(test_fairy_protocol PRIVATE LiDARPerception/include)
+    add_test(NAME fairy_protocol COMMAND test_fairy_protocol)
+endif()
