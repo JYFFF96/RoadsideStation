@@ -121,7 +121,19 @@ CameraWidget::CameraWidget(QWidget* parent) : QWidget(parent) {
     connect(inference_, &QProcess::readyReadStandardOutput, this, &CameraWidget::readInferenceResults);
     connect(inference_, &QProcess::readyReadStandardError, this, &CameraWidget::readInferenceErrors);
     connect(inference_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) { detectionStats_->setText("检测服务启动失败：请安装 Python 依赖"); detectionEnabled_ = false; detection_->setText("开启 YOLOv8 检测"); });
-    connect(inference_, &QProcess::finished, this, [this](int, QProcess::ExitStatus) { detectionEnabled_ = false; detection_->setText("开启 YOLOv8 检测"); });
+    connect(inference_, &QProcess::finished, this, [this](int exitCode, QProcess::ExitStatus) {
+        readInferenceErrors();
+        const bool unexpected = detectionEnabled_;
+        detectionEnabled_ = false;
+        inferenceReady_ = false;
+        inferenceBusy_ = false;
+        detection_->setText("开启 YOLOv8 检测");
+        if (unexpected) {
+            const QString detail = inferenceErrorText_.trimmed().right(500);
+            detectionStats_->setText(QString("检测进程退出(code %1): %2")
+                .arg(exitCode).arg(detail.isEmpty() ? QStringLiteral("请检查 Python 依赖") : detail));
+        }
+    });
     connect(worker_, &CameraWorker::frameReady, this, &CameraWidget::showFrame);
     connect(worker_, &CameraWorker::statusChanged, this,
             [this](const QString& message) { status_->setText(message); });
