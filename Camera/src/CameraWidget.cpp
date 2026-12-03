@@ -227,7 +227,10 @@ void CameraWidget::toggleDetection() {
         return;
     }
     inference_->setWorkingDirectory(QString::fromUtf8(ROADSIDESTATION_SOURCE_DIR));
-    inference_->start("python3", {script, "--model", "yolov8n.pt", "--imgsz", "640", "--conf", "0.40"});
+    const QString projectPython = QString::fromUtf8(ROADSIDESTATION_SOURCE_DIR "/.venv/bin/python3");
+    const QString python = QFileInfo::exists(projectPython)
+        ? projectPython : QStringLiteral("python3");
+    inference_->start(python, {script, "--model", "yolov8n.pt", "--imgsz", "640", "--conf", "0.40"});
     if (!inference_->waitForStarted(3000)) {
         detectionStats_->setText("无法启动 Python 推理服务，请检查 Python 环境");
         return;
