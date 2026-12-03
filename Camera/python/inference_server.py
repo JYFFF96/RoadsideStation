@@ -53,7 +53,6 @@ def main() -> int:
         return 2
 
     inference_fps = 0.0
-    last_time = time.perf_counter()
     for line in sys.stdin:
         try:
             request = json.loads(line)
