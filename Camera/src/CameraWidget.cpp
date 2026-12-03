@@ -6,6 +6,8 @@
 #include <QHBoxLayout>
 #include <QImage>
 #include <QSettings>
+#include <QPixmap>
+#include <QCoreApplication>
 #include <QVBoxLayout>
 
 #include <opencv2/videoio.hpp>
@@ -14,6 +16,7 @@
 #include <algorithm>
 #include <chrono>
 #include <thread>
+#include <vector>
 
 CameraWorker::CameraWorker(QObject* parent) : QThread(parent) {}
 
