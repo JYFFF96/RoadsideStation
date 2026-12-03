@@ -20,6 +20,7 @@ import cv2
 import numpy as np
 import torch
 from ultralytics import YOLO
+from speed_estimator import PixelSpeedEstimator
 
 CLASSES = {0: "person", 1: "bicycle", 2: "car", 3: "motorcycle", 5: "bus", 7: "truck"}
 
@@ -55,8 +56,7 @@ def main() -> int:
 
     inference_fps = 0.0
     # Track state is internal. The UI only renders estimated pixel speed.
-    # id -> (bottom_center_x, bottom_center_y, timestamp_s, smoothed_px_per_s)
-    track_state = {}
+    pixel_speed = PixelSpeedEstimator()
     for line in sys.stdin:
         try:
             request = json.loads(line)
@@ -107,17 +107,7 @@ def main() -> int:
                         # Use the bottom-center as an approximate road contact point.
                         x_px = (x1 + x2) * 0.5 * (source_width / width)
                         y_px = y2 * (source_height / height)
-                        previous = track_state.get(track_id)
-                        if previous is not None:
-                            old_x, old_y, old_t, old_speed = previous
-                            dt = timestamp_s - old_t
-                            if 0.05 <= dt <= 2.0:
-                                measured = float(np.hypot(x_px - old_x, y_px - old_y) / dt)
-                                # EMA reduces jitter from fluctuating bounding boxes.
-                                speed_px_s = measured if old_speed is None else (
-                                    old_speed * 0.65 + measured * 0.35
-                                )
-                        track_state[track_id] = (x_px, y_px, timestamp_s, speed_px_s)
+                        speed_px_s = pixel_speed.update(track_id, x_px, y_px, timestamp_s)
                     detections.append({
                         "class_id": int(class_id), "label": label,
                         "confidence": float(confidence),
@@ -127,11 +117,7 @@ def main() -> int:
                         "x2": max(0.0, min(1.0, x2 / width)),
                         "y2": max(0.0, min(1.0, y2 / height)),
                     })
-            # Prune tracks lost for several seconds to avoid indefinite state growth.
-            track_state = {
-                key: value for key, value in track_state.items()
-                if 0.0 <= timestamp_s - value[2] <= 3.0
-            }
+            pixel_speed.prune(timestamp_s)
             emit({"detections": detections, "counts": counts,
                   "inference_fps": inference_fps, "device": device})
         except Exception as exc:
