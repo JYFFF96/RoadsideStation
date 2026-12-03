@@ -109,3 +109,12 @@ Qt Creator must inherit an environment where `python3` can import `torch`, `cv2`
 Build the C++ application as before, launch it, then click **开启 YOLOv8 检测**. The first activation downloads `yolov8n.pt` if absent and may take longer. Model files are excluded from Git.
 
 This version is a first-pass detector only. COCO's bicycle class does not reliably distinguish electric bicycles and three-wheelers in every scene. ByteTrack, calibrated road-plane coordinates and metric speed estimation are not part of V0.2.
+
+
+### V0.2 crash fix (SIGPIPE / broken pipe)
+
+A failed Python launch/import or model-load exception could close the inference worker's stdin while Qt kept sending JPEG frames. The application now waits for the worker's JSON `ready` status, limits outstanding frames to one, captures Python stderr, and ignores Unix SIGPIPE so a closed child pipe cannot terminate the main GUI. The RTSP preview remains available if inference fails.
+
+After pulling main, rebuild in **Qt Creator** and run again. When YOLO fails to start, read the detection status line for the process exit code and Python error. Common causes are missing `ultralytics`, `torch`, `cv2`, or an unavailable model file. Ensure `~/RoadsideStation/.venv/bin/python3` can import those dependencies (or that system `python3` can if no .venv exists).
+
+Qt Creator's GDB debugger can independently stop on an ignored SIGPIPE; if this happens, verify that the application actually exits or simply pauses at the signal. To avoid an unnecessary debugger pause, configure the GDB startup command `handle SIGPIPE nostop noprint pass` (the application itself ignores this signal on Unix). Do not use this as a substitute for fixing missing Python packages or model failures.
