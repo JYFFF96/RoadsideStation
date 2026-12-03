@@ -7,7 +7,6 @@
 #include <QImage>
 #include <QSettings>
 #include <QPixmap>
-#include <QCoreApplication>
 #include <QVBoxLayout>
 
 #include <opencv2/videoio.hpp>
