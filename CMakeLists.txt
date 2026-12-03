@@ -8,6 +8,8 @@ set(CMAKE_AUTOMOC ON)
 find_package(Qt6 REQUIRED COMPONENTS Widgets Network)
 find_package(OpenCV REQUIRED COMPONENTS core imgproc videoio)
 
+set_source_files_properties(Camera/python/inference_server.py PROPERTIES HEADER_FILE_ONLY TRUE)
+
 add_executable(RoadsideStation
     LiDARPerception/src/main.cpp
     LiDARPerception/src/FairyMonitorWindow.cpp
