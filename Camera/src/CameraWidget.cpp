@@ -299,3 +299,11 @@ void CameraWidget::readInferenceResults() {
         updateDisplay();
     }
 }
+
+void CameraWidget::readInferenceErrors() {
+    const QString chunk = QString::fromLocal8Bit(inference_->readAllStandardError());
+    if (chunk.isEmpty()) return;
+    inferenceErrorText_ += chunk;
+    if (inferenceErrorText_.size() > 4000)
+        inferenceErrorText_ = inferenceErrorText_.right(4000);
+}
