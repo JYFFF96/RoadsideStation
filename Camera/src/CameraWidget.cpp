@@ -226,6 +226,10 @@ void CameraWidget::toggleDetection() {
         detectionStats_->setText("找不到推理脚本：" + script);
         return;
     }
+    inferenceReady_ = false;
+    inferenceBusy_ = false;
+    inferenceOutputBuffer_.clear();
+    inferenceErrorText_.clear();
     inference_->setWorkingDirectory(QString::fromUtf8(ROADSIDESTATION_SOURCE_DIR));
     const QString projectPython = QString::fromUtf8(ROADSIDESTATION_SOURCE_DIR "/.venv/bin/python3");
     const QString python = QFileInfo::exists(projectPython)
@@ -255,7 +259,8 @@ void CameraWidget::sendFrameToInference(const QImage& frame) {
     message.insert("image", QString::fromLatin1(jpeg.toBase64()));
     message.insert("width", resized.width());
     message.insert("height", resized.height());
-    inference_->write(QJsonDocument(message).toJson(QJsonDocument::Compact) + QByteArray(1, char(10)));
+    const qint64 sent = inference_->write(QJsonDocument(message).toJson(QJsonDocument::Compact) + QByteArray(1, char(10)));
+    if (sent > 0) inferenceBusy_ = true;
 }
 
 void CameraWidget::readInferenceResults() {
