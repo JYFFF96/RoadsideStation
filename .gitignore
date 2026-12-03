@@ -21,3 +21,6 @@ config/camera.ini
 
 # Private C++ camera credentials, never publish
 Camera/include/CameraPrivateCredentials.h
+
+# Local Python virtual environment
+/.venv/
