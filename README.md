@@ -118,3 +118,24 @@ A failed Python launch/import or model-load exception could close the inference 
 After pulling main, rebuild in **Qt Creator** and run again. When YOLO fails to start, read the detection status line for the process exit code and Python error. Common causes are missing `ultralytics`, `torch`, `cv2`, or an unavailable model file. Ensure `~/RoadsideStation/.venv/bin/python3` can import those dependencies (or that system `python3` can if no .venv exists).
 
 Qt Creator's GDB debugger can independently stop on an ignored SIGPIPE; if this happens, verify that the application actually exits or simply pauses at the signal. To avoid an unnecessary debugger pause, configure the GDB startup command `handle SIGPIPE nostop noprint pass` (the application itself ignores this signal on Unix). Do not use this as a substitute for fixing missing Python packages or model failures.
+
+
+## Camera V0.21 — per-object speed on the green box
+
+V0.21 preserves the existing YOLOv8 green detection boxes and camera preview. Each box label now displays the class plus the target's **image-plane speed in px/s**, for example `car  26.4 px/s`. It does **not** add a separate speed dashboard or a Track ID label.
+
+- Ultralytics ByteTrack runs internally to associate detections across frames; no extra UI tracking controls are needed.
+- Speed uses the detected bounding box's approximate bottom-center, original frame pixel dimensions, and capture-side sample timestamps. A 0.35 exponential moving average helps reduce frame-to-frame jitter.
+- A newly detected / untracked target shows `-- px/s` until at least two valid observations can be matched.
+- Speed is intentionally **not shown in km/h**. A 2 m roadside camera's perspective prevents converting pixel displacement into true road speed without calibrated ground-plane coordinates. When the future 5 m mount is installed, recalibration will be required.
+- If YOLOv8 is disabled, green boxes and speed annotations disappear, while RTSP live preview continues.
+
+### Lightweight speed calculator tests
+
+This component requires only Python's standard library:
+
+```bash
+python3 -m unittest discover -s Camera/python/tests -v
+```
+
+In Qt Creator: pull the latest main branch, rebuild as usual (Ctrl+B), run (Ctrl+R), and click **开启 YOLOv8 检测**. No additional INI changes or extra video widgets are needed.
