@@ -1,10 +1,6 @@
 #pragma once
-// Public, credential-free wrapper. Put the actual fixed RTSP URL in
-// Camera/include/CameraPrivateCredentials.h (gitignored), e.g.
-// inline constexpr const char* kCameraRtspUrl = "rtsp://...";
-// No INI file or runtime environment variable is required.
-#if __has_include("CameraPrivateCredentials.h")
-#include "CameraPrivateCredentials.h"
-#else
-inline constexpr const char* kCameraRtspUrl = "";
-#endif
+// Temporary fixed lab camera RTSP source.
+// WARNING: This repository is public, so the credentials below are public too.
+// Replace and rotate the camera password before production deployment.
+inline constexpr const char* kCameraRtspUrl =
+    "rtsp://admin:zxkedu2026@192.168.1.6:554/h264/ch1/main/av_stream";
