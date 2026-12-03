@@ -1,11 +1,8 @@
 #include "CameraWidget.h"
 
-#include <QCoreApplication>
-#include <QDir>
-#include <QFile>
+#include "CameraLocalCredentials.h"
 #include <QHBoxLayout>
 #include <QImage>
-#include <QSettings>
 #include <QPixmap>
 #include <QVBoxLayout>
 
@@ -120,21 +117,15 @@ CameraWidget::~CameraWidget() {
 }
 
 QString CameraWidget::loadSource() const {
-    const QString fromEnvironment = qEnvironmentVariable("ROADSIDE_CAMERA_RTSP");
-    if (!fromEnvironment.trimmed().isEmpty()) return fromEnvironment.trimmed();
-    const QString configPath = QDir(QCoreApplication::applicationDirPath())
-        .filePath("config/camera.ini");
-    const QString fallbackPath = QDir::current().filePath("Camera/config/camera.ini");
-    const QString chosenPath = QFile::exists(configPath) ? configPath : fallbackPath;
-    QSettings ini(chosenPath, QSettings::IniFormat);
-    return ini.value("Camera/rtsp_url").toString().trimmed();
+    // Fixed RTSP URL in local C++ header; no INI configuration.
+    return QString::fromUtf8(kCameraRtspUrl);
 }
 
 void CameraWidget::startCamera() {
     if (worker_->isRunning()) return;
     const QString source = loadSource();
     if (source.isEmpty()) {
-        status_->setText("缺少 RTSP 地址：请配置 camera.ini 或 ROADSIDE_CAMERA_RTSP");
+        status_->setText("缺少 RTSP 地址：请设置 CameraLocalCredentials.h 中的常量");
         return;
     }
     worker_->setSource(source);
