@@ -1,0 +1,15 @@
+/build/
+/cmake-build-*/
+/*.user
+/.idea/
+/.vscode/
+__pycache__/
+*.pyc
+*.pcap
+*.pcapng
+*.pcd
+*.las
+*.onnx
+*.engine
+*.pt
+*.pth
