@@ -58,10 +58,21 @@ Install additional dependency:
 sudo apt install -y libopencv-dev
 ```
 
-Fixed RTSP setup (no INI):
-```bash
-cp Camera/include/CameraPrivateCredentials.example.h Camera/include/CameraPrivateCredentials.h
-```
-Edit `CameraPrivateCredentials.h` and replace `REPLACE_WITH_PASSWORD` with the actual local camera password. This private header is gitignored; `CameraLocalCredentials.h` includes it when present. Recompile after changing the URL. For security, never commit the private header or print the full RTSP URI in logs.
+Temporary zero-configuration RTSP mode:
 
-The RTSP viewer displays image resolution, received frame rate and connection status. Video decoding requires OpenCV's FFmpeg backend. Detection/tracking are not implemented yet.
+- The test camera RTSP URL is compiled directly into `Camera/include/CameraLocalCredentials.h`.
+- Start the program and it immediately attempts to connect (no INI setup and no button click required).
+- The UI also provides disconnect/reconnect buttons and status/FPS/resolution.
+- This repository is **public**: embedded credentials are visible in Git history. Rotate the test camera password before using the device on a less isolated network.
+- The IP `192.168.1.6` must be reachable from the Ubuntu machine. OpenCV needs FFmpeg backend support.
+
+Build with:
+
+```bash
+sudo apt install -y build-essential cmake ninja-build qt6-base-dev libopencv-dev
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build build -j
+./build/RoadsideStation
+```
+
+The RTSP viewer is a live preview only; YOLO detection and tracking are future work.
