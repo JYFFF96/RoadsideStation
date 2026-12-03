@@ -33,7 +33,7 @@ void CameraWorker::run() {
     stopping_.store(false);
     const std::string source = source_.toStdString();
     if (source.empty()) {
-        emit statusChanged("未配置视频流：请在 Camera/config/camera.ini 中填写 RTSP 地址");
+        emit statusChanged("RTSP 视频流地址为空");
         return;
     }
 
@@ -109,6 +109,8 @@ CameraWidget::CameraWidget(QWidget* parent) : QWidget(parent) {
     });
     connect(&fpsTimer_, &QTimer::timeout, this, &CameraWidget::updateStats);
     fpsTimer_.start(1000);
+    // Open the configured camera automatically after the main Qt event loop starts.
+    QTimer::singleShot(0, this, &CameraWidget::startCamera);
 }
 
 CameraWidget::~CameraWidget() {
