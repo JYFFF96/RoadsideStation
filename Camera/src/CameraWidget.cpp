@@ -242,7 +242,7 @@ void CameraWidget::toggleDetection() {
 }
 
 void CameraWidget::sendFrameToInference(const QImage& frame) {
-    if (!inference_ || inference_->state() != QProcess::Running) return;
+    if (!inferenceReady_ || inferenceBusy_ || !inference_ || inference_->state() != QProcess::Running) return;
     if (inferenceClock_.isValid() && inferenceClock_.elapsed() < 200) return;
     inferenceClock_.restart();
     if (inference_->bytesToWrite() > 1024 * 1024) return;
