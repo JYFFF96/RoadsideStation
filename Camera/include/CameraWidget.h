@@ -6,6 +6,10 @@
 #include <QTimer>
 #include <QWidget>
 #include <QThread>
+#include <QProcess>
+#include <QElapsedTimer>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QString>
 #include <atomic>
 
@@ -37,6 +41,9 @@ private slots:
     void stopCamera();
     void showFrame(const QImage& frame);
     void updateStats();
+    void toggleDetection();
+    void readInferenceResults();
+    void sendFrameToInference(const QImage& frame);
 private:
     QString loadSource() const;
     void updateDisplay();
@@ -45,6 +52,14 @@ private:
     QLabel* stats_ = nullptr;
     QPushButton* connect_ = nullptr;
     QPushButton* disconnect_ = nullptr;
+    QPushButton* detection_ = nullptr;
+    QLabel* detectionStats_ = nullptr;
+    QProcess* inference_ = nullptr;
+    QElapsedTimer inferenceClock_;
+    QJsonArray detections_;
+    quint64 inferenceFrames_ = 0;
+    double inferenceFps_ = 0.0;
+    bool detectionEnabled_ = false;
     QImage lastFrame_;
     CameraWorker* worker_ = nullptr;
     QTimer fpsTimer_;
