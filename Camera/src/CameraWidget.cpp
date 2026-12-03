@@ -135,6 +135,10 @@ CameraWidget::CameraWidget(QWidget* parent) : QWidget(parent) {
 }
 
 CameraWidget::~CameraWidget() {
+    if (inference_ && inference_->state() != QProcess::NotRunning) {
+        inference_->terminate();
+        if (!inference_->waitForFinished(1500)) inference_->kill();
+    }
     worker_->requestStop();
     worker_->wait();
 }
