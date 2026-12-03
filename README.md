@@ -76,3 +76,36 @@ cmake --build build -j
 ```
 
 The RTSP viewer is a live preview only; YOLO detection and tracking are future work.
+
+
+## Camera V0.2 — YOLOv8 detection
+
+The camera dock includes an **Enable YOLOv8 detection** button. RTSP capture remains in its own Qt worker thread; inference runs in a separate Python process. The Qt app sends JPEG samples (max 5 FPS, resized to width 640) through JSON-lines stdin and receives normalized bounding boxes through stdout. Frames continue displaying if the Python process or model fails.
+
+### Classes and defaults
+
+- Model: `yolov8n.pt` (Ultralytics COCO pretrained; downloaded on first run)
+- Input size: 640
+- Confidence threshold: 0.40
+- Classes: person, bicycle, car, motorcycle, bus, truck
+- Device: CUDA 0 when PyTorch CUDA is available, otherwise CPU
+- UI: boxes, class labels, inference FPS and per-class counts
+
+### Python setup (Ubuntu 22.04)
+
+Create a virtual environment and install PyTorch matching the local NVIDIA driver/CUDA setup first (use the official PyTorch installation selector). Then:
+
+```bash
+cd ~/RoadsideStation
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+# Install torch/torchvision for your CUDA environment first.
+pip install -r Camera/python/requirements.txt
+```
+
+Qt Creator must inherit an environment where `python3` can import `torch`, `cv2`, `numpy`, and `ultralytics`. If using the virtual environment, launch Qt Creator from the activated terminal or configure the application environment accordingly.
+
+Build the C++ application as before, launch it, then click **开启 YOLOv8 检测**. The first activation downloads `yolov8n.pt` if absent and may take longer. Model files are excluded from Git.
+
+This version is a first-pass detector only. COCO's bicycle class does not reliably distinguish electric bicycles and three-wheelers in every scene. ByteTrack, calibrated road-plane coordinates and metric speed estimation are not part of V0.2.
