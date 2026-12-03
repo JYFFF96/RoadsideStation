@@ -15,6 +15,7 @@
 #include <QJsonArray>
 #include <QFileInfo>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QVBoxLayout>
 
 #include <opencv2/videoio.hpp>
@@ -207,7 +208,13 @@ void CameraWidget::updateDisplay() {
             const double y2 = d.value("y2").toDouble() * annotated.height();
             const QRect box(QPoint(qRound(x1), qRound(y1)), QPoint(qRound(x2), qRound(y2)));
             painter.drawRect(box);
-            painter.drawText(QPoint(box.left(), std::max(16, box.top() - 5)), d.value("label").toString());
+            const auto speedValue = d.value("speed_px_s");
+            const QString speedText = speedValue.isDouble()
+                ? QString::number(speedValue.toDouble(), 'f', 1) + " px/s"
+                : QStringLiteral("-- px/s");
+            const QString caption = d.value("label").toString() + "  " + speedText;
+            const int textY = box.top() >= 22 ? box.top() - 6 : std::min(annotated.height() - 6, box.top() + 20);
+            painter.drawText(QPoint(box.left(), textY), caption);
         }
     }
     video_->setPixmap(QPixmap::fromImage(annotated).scaled(
@@ -272,6 +279,9 @@ void CameraWidget::sendFrameToInference(const QImage& frame) {
     message.insert("image", QString::fromLatin1(jpeg.toBase64()));
     message.insert("width", resized.width());
     message.insert("height", resized.height());
+    message.insert("source_width", frame.width());
+    message.insert("source_height", frame.height());
+    message.insert("timestamp_ms", static_cast<double>(QDateTime::currentMSecsSinceEpoch()));
     const qint64 sent = inference_->write(QJsonDocument(message).toJson(QJsonDocument::Compact) + QByteArray(1, char(10)));
     if (sent > 0) inferenceBusy_ = true;
 }
