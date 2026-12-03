@@ -271,13 +271,17 @@ void CameraWidget::readInferenceResults() {
         if (error.error != QJsonParseError::NoError || !doc.isObject()) continue;
         const auto object = doc.object();
         if (object.contains("error")) {
+            inferenceBusy_ = false;
             detectionStats_->setText("YOLOv8: " + object.value("error").toString());
             continue;
         }
         if (object.value("status").toString() == "ready") {
+            inferenceReady_ = true;
+            inferenceBusy_ = false;
             detectionStats_->setText("YOLOv8 已就绪 | 设备: " + object.value("device").toString());
             continue;
         }
+        inferenceBusy_ = false;
         detections_ = object.value("detections").toArray();
         inferenceFps_ = object.value("inference_fps").toDouble();
         const auto counts = object.value("counts").toObject();
