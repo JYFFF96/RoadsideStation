@@ -6,15 +6,18 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets Network)
+find_package(OpenCV REQUIRED COMPONENTS core imgproc videoio)
 
 add_executable(RoadsideStation
     LiDARPerception/src/main.cpp
     LiDARPerception/src/FairyMonitorWindow.cpp
     LiDARPerception/include/FairyMonitorWindow.h
     LiDARPerception/include/FairyProtocol.h
+    Camera/src/CameraWidget.cpp
+    Camera/include/CameraWidget.h
 )
-target_include_directories(RoadsideStation PRIVATE LiDARPerception/include)
-target_link_libraries(RoadsideStation PRIVATE Qt6::Widgets Qt6::Network)
+target_include_directories(RoadsideStation PRIVATE LiDARPerception/include Camera/include ${OpenCV_INCLUDE_DIRS})
+target_link_libraries(RoadsideStation PRIVATE Qt6::Widgets Qt6::Network ${OpenCV_LIBS})
 
 include(CTest)
 if(BUILD_TESTING)
