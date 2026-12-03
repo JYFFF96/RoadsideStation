@@ -3,7 +3,18 @@
 #include "CameraLocalCredentials.h"
 #include <QHBoxLayout>
 #include <QImage>
+#include <QBuffer>
+#include <QIODevice>
+#include <QRect>
+#include <QFont>
 #include <QPixmap>
+#include <QPainter>
+#include <QProcess>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QFileInfo>
+#include <QCoreApplication>
 #include <QVBoxLayout>
 
 #include <opencv2/videoio.hpp>
@@ -84,6 +95,8 @@ CameraWidget::CameraWidget(QWidget* parent) : QWidget(parent) {
     disconnect_->setEnabled(false);
     row->addWidget(connect_);
     row->addWidget(disconnect_);
+    detection_ = new QPushButton("开启 YOLOv8 检测", this);
+    row->addWidget(detection_);
     row->addStretch();
     root->addLayout(row);
 
@@ -96,10 +109,18 @@ CameraWidget::CameraWidget(QWidget* parent) : QWidget(parent) {
     stats_ = new QLabel("FPS: 0 | 分辨率: --", this);
     root->addWidget(status_);
     root->addWidget(stats_);
+    detectionStats_ = new QLabel("检测：未启动 | 模型：yolov8n.pt | 输入：640 | 置信度：0.40", this);
+    root->addWidget(detectionStats_);
 
     worker_ = new CameraWorker(this);
+    inference_ = new QProcess(this);
+    inference_->setProcessChannelMode(QProcess::SeparateChannels);
     connect(connect_, &QPushButton::clicked, this, &CameraWidget::startCamera);
     connect(disconnect_, &QPushButton::clicked, this, &CameraWidget::stopCamera);
+    connect(detection_, &QPushButton::clicked, this, &CameraWidget::toggleDetection);
+    connect(inference_, &QProcess::readyReadStandardOutput, this, &CameraWidget::readInferenceResults);
+    connect(inference_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) { detectionStats_->setText("检测服务启动失败：请安装 Python 依赖"); detectionEnabled_ = false; detection_->setText("开启 YOLOv8 检测"); });
+    connect(inference_, &QProcess::finished, this, [this](int, QProcess::ExitStatus) { detectionEnabled_ = false; detection_->setText("开启 YOLOv8 检测"); });
     connect(worker_, &CameraWorker::frameReady, this, &CameraWidget::showFrame);
     connect(worker_, &CameraWorker::statusChanged, this,
             [this](const QString& message) { status_->setText(message); });
@@ -146,6 +167,7 @@ void CameraWidget::stopCamera() {
 
 void CameraWidget::showFrame(const QImage& frame) {
     lastFrame_ = frame;
+    if (detectionEnabled_) sendFrameToInference(frame);
     ++frames_;
     width_ = frame.width();
     height_ = frame.height();
@@ -154,7 +176,24 @@ void CameraWidget::showFrame(const QImage& frame) {
 
 void CameraWidget::updateDisplay() {
     if (lastFrame_.isNull()) return;
-    video_->setPixmap(QPixmap::fromImage(lastFrame_).scaled(
+    QImage annotated = lastFrame_;
+    if (detectionEnabled_ && !detections_.isEmpty()) {
+        QPainter painter(&annotated);
+        QPen pen(QColor(0, 255, 120)); pen.setWidth(std::max(2, annotated.width() / 640));
+        painter.setPen(pen);
+        QFont font = painter.font(); font.setBold(true); font.setPointSize(10); painter.setFont(font);
+        for (const auto value : detections_) {
+            const auto d = value.toObject();
+            const double x1 = d.value("x1").toDouble() * annotated.width();
+            const double y1 = d.value("y1").toDouble() * annotated.height();
+            const double x2 = d.value("x2").toDouble() * annotated.width();
+            const double y2 = d.value("y2").toDouble() * annotated.height();
+            const QRect box(QPoint(qRound(x1), qRound(y1)), QPoint(qRound(x2), qRound(y2)));
+            painter.drawRect(box);
+            painter.drawText(QPoint(box.left(), std::max(16, box.top() - 5)), d.value("label").toString());
+        }
+    }
+    video_->setPixmap(QPixmap::fromImage(annotated).scaled(
         video_->size(), Qt::KeepAspectRatio, Qt::FastTransformation));
 }
 
@@ -162,4 +201,75 @@ void CameraWidget::updateStats() {
     stats_->setText(QString("接收帧率: %1 FPS | 分辨率: %2 x %3")
         .arg(frames_).arg(width_).arg(height_));
     frames_ = 0;
+}
+
+
+void CameraWidget::toggleDetection() {
+    if (detectionEnabled_) {
+        detectionEnabled_ = false;
+        detections_ = QJsonArray();
+        if (inference_) { inference_->write("{\\"command\\":\\"stop\\"}\\n"); inference_->terminate(); if (!inference_->waitForFinished(1500)) inference_->kill(); }
+        detection_->setText("开启 YOLOv8 检测");
+        detectionStats_->setText("检测已停止");
+        updateDisplay();
+        return;
+    }
+    const QString script = QStringLiteral(ROADSIDESTATION_SOURCE_DIR "/Camera/python/inference_server.py");
+    if (!QFileInfo::exists(script)) {
+        detectionStats_->setText("找不到推理脚本：" + script);
+        return;
+    }
+    inference_->setWorkingDirectory(QStringLiteral(ROADSIDESTATION_SOURCE_DIR));
+    inference_->start("python3", {script, "--model", "yolov8n.pt", "--imgsz", "640", "--conf", "0.40"});
+    if (!inference_->waitForStarted(3000)) {
+        detectionStats_->setText("无法启动 Python 推理服务，请检查 Python 环境");
+        return;
+    }
+    detectionEnabled_ = true;
+    inferenceClock_.start();
+    detection_->setText("关闭 YOLOv8 检测");
+    detectionStats_->setText("YOLOv8 正在加载模型...");
+}
+
+void CameraWidget::sendFrameToInference(const QImage& frame) {
+    if (!inference_ || inference_->state() != QProcess::Running) return;
+    // Limit inference input to 5 FPS and keep only a small bounded IPC queue.
+    if (inferenceClock_.isValid() && inferenceClock_.elapsed() < 200) return;
+    inferenceClock_.restart();
+    if (inference_->bytesToWrite() > 1024 * 1024) return;
+    const QImage resized = frame.scaledToWidth(640, Qt::SmoothTransformation);
+    QByteArray jpeg;
+    QBuffer buffer(&jpeg);
+    buffer.open(QIODevice::WriteOnly);
+    resized.save(&buffer, "JPG", 75);
+    QJsonObject message;
+    message.insert("image", QString::fromLatin1(jpeg.toBase64()));
+    message.insert("width", resized.width());
+    message.insert("height", resized.height());
+    inference_->write(QJsonDocument(message).toJson(QJsonDocument::Compact) + "\\n");
+}
+
+void CameraWidget::readInferenceResults() {
+    static QByteArray pending;
+    pending += inference_->readAllStandardOutput();
+    while (true) {
+        const int newline = pending.indexOf('\\n');
+        if (newline < 0) break;
+        const QByteArray line = pending.left(newline).trimmed();
+        pending.remove(0, newline + 1);
+        QJsonParseError error;
+        const auto doc = QJsonDocument::fromJson(line, &error);
+        if (error.error != QJsonParseError::NoError || !doc.isObject()) continue;
+        const auto object = doc.object();
+        if (object.contains("error")) {
+            detectionStats_->setText("YOLOv8: " + object.value("error").toString());
+            continue;
+        }
+        detections_ = object.value("detections").toArray();
+        inferenceFps_ = object.value("inference_fps").toDouble();
+        ++inferenceFrames_;
+        detectionStats_->setText(QString("YOLOv8 | 推理 FPS: %1 | 当前目标: %2")
+            .arg(inferenceFps_, 0, 'f', 1).arg(detections_.size()));
+        updateDisplay();
+    }
 }
