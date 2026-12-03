@@ -208,18 +208,21 @@ void CameraWidget::toggleDetection() {
     if (detectionEnabled_) {
         detectionEnabled_ = false;
         detections_ = QJsonArray();
-        if (inference_) { inference_->write("{\\"command\\":\\"stop\\"}\\n"); inference_->terminate(); if (!inference_->waitForFinished(1500)) inference_->kill(); }
+        if (inference_) {
+            inference_->terminate();
+            if (!inference_->waitForFinished(1500)) inference_->kill();
+        }
         detection_->setText("开启 YOLOv8 检测");
         detectionStats_->setText("检测已停止");
         updateDisplay();
         return;
     }
-    const QString script = QStringLiteral(ROADSIDESTATION_SOURCE_DIR "/Camera/python/inference_server.py");
+    const QString script = QString::fromUtf8(ROADSIDESTATION_SOURCE_DIR "/Camera/python/inference_server.py");
     if (!QFileInfo::exists(script)) {
         detectionStats_->setText("找不到推理脚本：" + script);
         return;
     }
-    inference_->setWorkingDirectory(QStringLiteral(ROADSIDESTATION_SOURCE_DIR));
+    inference_->setWorkingDirectory(QString::fromUtf8(ROADSIDESTATION_SOURCE_DIR));
     inference_->start("python3", {script, "--model", "yolov8n.pt", "--imgsz", "640", "--conf", "0.40"});
     if (!inference_->waitForStarted(3000)) {
         detectionStats_->setText("无法启动 Python 推理服务，请检查 Python 环境");
@@ -233,7 +236,6 @@ void CameraWidget::toggleDetection() {
 
 void CameraWidget::sendFrameToInference(const QImage& frame) {
     if (!inference_ || inference_->state() != QProcess::Running) return;
-    // Limit inference input to 5 FPS and keep only a small bounded IPC queue.
     if (inferenceClock_.isValid() && inferenceClock_.elapsed() < 200) return;
     inferenceClock_.restart();
     if (inference_->bytesToWrite() > 1024 * 1024) return;
@@ -246,14 +248,14 @@ void CameraWidget::sendFrameToInference(const QImage& frame) {
     message.insert("image", QString::fromLatin1(jpeg.toBase64()));
     message.insert("width", resized.width());
     message.insert("height", resized.height());
-    inference_->write(QJsonDocument(message).toJson(QJsonDocument::Compact) + "\\n");
+    inference_->write(QJsonDocument(message).toJson(QJsonDocument::Compact) + QByteArray(1, char(10)));
 }
 
 void CameraWidget::readInferenceResults() {
     static QByteArray pending;
     pending += inference_->readAllStandardOutput();
     while (true) {
-        const int newline = pending.indexOf('\\n');
+        const int newline = pending.indexOf(char(10));
         if (newline < 0) break;
         const QByteArray line = pending.left(newline).trimmed();
         pending.remove(0, newline + 1);
@@ -265,11 +267,18 @@ void CameraWidget::readInferenceResults() {
             detectionStats_->setText("YOLOv8: " + object.value("error").toString());
             continue;
         }
+        if (object.value("status").toString() == "ready") {
+            detectionStats_->setText("YOLOv8 已就绪 | 设备: " + object.value("device").toString());
+            continue;
+        }
         detections_ = object.value("detections").toArray();
         inferenceFps_ = object.value("inference_fps").toDouble();
-        ++inferenceFrames_;
-        detectionStats_->setText(QString("YOLOv8 | 推理 FPS: %1 | 当前目标: %2")
-            .arg(inferenceFps_, 0, 'f', 1).arg(detections_.size()));
+        const auto counts = object.value("counts").toObject();
+        detectionStats_->setText(QString("YOLOv8 | 推理 FPS: %1 | 目标: %2 | 人:%3 自行车:%4 汽车:%5 摩托:%6 公交:%7 卡车:%8")
+            .arg(inferenceFps_, 0, 'f', 1).arg(detections_.size())
+            .arg(counts.value("person").toInt()).arg(counts.value("bicycle").toInt())
+            .arg(counts.value("car").toInt()).arg(counts.value("motorcycle").toInt())
+            .arg(counts.value("bus").toInt()).arg(counts.value("truck").toInt()));
         updateDisplay();
     }
 }
