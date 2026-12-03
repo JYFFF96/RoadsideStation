@@ -58,8 +58,10 @@ Install additional dependency:
 sudo apt install -y libopencv-dev
 ```
 
-Configure your camera **locally only**. Copy `Camera/config/camera.example.ini` to `Camera/config/camera.ini` and set `[Camera] rtsp_url`. This private file is ignored by Git. Alternatively, set `ROADSIDE_CAMERA_RTSP` in the process environment. Do not add camera passwords to commits or issue reports.
+Fixed RTSP setup (no INI):
+```bash
+cp Camera/include/CameraPrivateCredentials.example.h Camera/include/CameraPrivateCredentials.h
+```
+Edit `CameraPrivateCredentials.h` and replace `REPLACE_WITH_PASSWORD` with the actual local camera password. This private header is gitignored; `CameraLocalCredentials.h` includes it when present. Recompile after changing the URL. For security, never commit the private header or print the full RTSP URI in logs.
 
-The initial RTSP viewer displays image resolution, observed UI frame rate, and connection status. It is not yet a detection or tracking pipeline. RTSP availability depends on your local network, camera permissions, and the OpenCV video backend.
-
-> When Qt Creator runs from a build folder, the viewer searches both `<executable directory>/config/camera.ini` and `<current working directory>/Camera/config/camera.ini`. Prefer the environment variable if your working directory differs from the project root.
+The RTSP viewer displays image resolution, received frame rate and connection status. Video decoding requires OpenCV's FFmpeg backend. Detection/tracking are not implemented yet.
