@@ -1,0 +1,490 @@
+#include "RoadsideMainWindow.h"
+#include "CameraAddress.h"
+#include "CameraWidget.h"
+
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFile>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QFrame>
+#include <QGridLayout>
+#include <QHeaderView>
+#include <QHBoxLayout>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QResizeEvent>
+#include <QSaveFile>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QSpinBox>
+#include <QStackedWidget>
+#include <QStandardPaths>
+#include <QTableWidget>
+#include <QVBoxLayout>
+#include <QUuid>
+#include <QDir>
+
+#include <algorithm>
+
+namespace {
+const QString kPanelStyle = R"(
+QMainWindow { background: #f4f6f9; }
+QWidget#PrimaryNav { background: #10192d; }
+QWidget#SubNav { background: #edf2f7; }
+QPushButton[role="primaryNav"] { text-align: left; padding: 15px 16px; color: #dbe5ed; border: none; background: transparent; font-size: 15px; font-weight: 600; }
+QPushButton[role="primaryNav"][active="true"] { background: #0d968e; color: white; }
+QPushButton[role="subNav"] { text-align: left; padding: 13px 14px; color: #243248; border: none; background: transparent; font-size: 14px; font-weight: 600; }
+QPushButton[role="subNav"][active="true"] { background: #0d968e; color: white; border-radius: 7px; }
+QPushButton[role="action"] { background: #0b998f; color: white; font-weight: 600; border: 0; border-radius: 6px; padding: 10px 18px; }
+QPushButton[role="danger"] { background: #d92632; color: white; font-weight: 600; border: 0; border-radius: 6px; padding: 10px 18px; }
+QPushButton[role="warning"] { background: #ee6608; color: white; font-weight: 600; border: 0; border-radius: 6px; padding: 10px 18px; }
+QLabel[role="pageTitle"] { font-size: 20px; font-weight: bold; color: #152033; }
+QScrollArea { border: 1px solid #e2e8f0; border-radius: 9px; background: white; }
+QTableWidget { border: 1px solid #e2e8f0; background: white; gridline-color: #ecf0f5; alternate-background-color: #e9fbf6; }
+QHeaderView::section { background: #eef2f7; color: #213044; border: none; border-right: 1px solid #dde4ec; padding: 10px; font-weight: bold; }
+QLineEdit, QSpinBox, QComboBox { padding: 8px; border: 1px solid #dbe2ea; border-radius: 6px; background: white; min-height: 22px; }
+)");
+
+void refreshButtonStyle(QPushButton* button, bool active) {
+    button->setProperty("active", active ? "true" : "false");
+    button->style()->unpolish(button);
+    button->style()->polish(button);
+}
+
+class CameraDialog final : public QDialog {
+public:
+    explicit CameraDialog(QWidget* parent, const QJsonObject& initial = {})
+        : QDialog(parent) {
+        setWindowTitle(initial.isEmpty() ? "添加摄像机" : "修改摄像机");
+        resize(650, 475);
+        auto* root = new QVBoxLayout(this);
+        auto* caption = new QLabel("摄像机信息", this);
+        caption->setStyleSheet("font-size: 18px; font-weight: 600;");
+        root->addWidget(caption);
+        auto* form = new QFormLayout;
+        form->setVerticalSpacing(10);
+        name_ = new QLineEdit(initial.value("name").toString(), this);
+        name_->setPlaceholderText("例如：路侧摄像头1");
+        address_ = new QLineEdit(initial.value("address").toString(), this);
+        address_->setPlaceholderText("192.168.1.6 或 rtsp://192.168.1.6:554/Streaming/Channels/101");
+        port_ = new QSpinBox(this);
+        port_->setRange(1, 65535);
+        port_->setValue(initial.value("port").toInt(554));
+        vendor_ = new QComboBox(this);
+        const QStringList choices = {
+            "自动尝试常见格式", "海康旧版（h264/ch1）", "海康新版（101主码流）",
+            "海康新版（102子码流）", "大华", "宇视 Uniview", "Axis"
+        };
+        const QStringList keys = {
+            "Auto", "HikvisionOld", "HikvisionNew", "HikvisionSub",
+            "Dahua", "Uniview", "Axis"
+        };
+        for (int i = 0; i < choices.size(); ++i) vendor_->addItem(choices[i], keys[i]);
+        const int choice = vendor_->findData(initial.value("vendor").toString("Auto"));
+        if (choice >= 0) vendor_->setCurrentIndex(choice);
+        username_ = new QLineEdit(initial.value("username").toString("admin"), this);
+        password_ = new QLineEdit(initial.value("password").toString(), this);
+        password_->setEchoMode(QLineEdit::Password);
+        latitude_ = new QLineEdit(initial.value("latitude").toString(), this);
+        latitude_->setPlaceholderText("例如：36.1250026，可选");
+        longitude_ = new QLineEdit(initial.value("longitude").toString(), this);
+        longitude_->setPlaceholderText("例如：120.4511276，可选");
+        form->addRow("设备名称：", name_);
+        form->addRow("IP / 完整RTSP：", address_);
+        form->addRow("RTSP端口：", port_);
+        form->addRow("厂商 / 格式：", vendor_);
+        form->addRow("用户名：", username_);
+        form->addRow("密码：", password_);
+        form->addRow("WGS84纬度：", latitude_);
+        form->addRow("WGS84经度：", longitude_);
+        root->addLayout(form);
+        auto* info = new QLabel("只输入 IP 时根据厂商生成地址；完整 RTSP 则优先使用你填写的地址。\n密码仅保存在本机用户配置，不在表格或日志中显示。", this);
+        info->setStyleSheet("color: #64748b;");
+        info->setWordWrap(true);
+        root->addWidget(info);
+        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Cancel | QDialogButtonBox::Ok, this);
+        buttons->button(QDialogButtonBox::Ok)->setText("确认");
+        buttons->button(QDialogButtonBox::Cancel)->setText("取消");
+        connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+        connect(buttons, &QDialogButtonBox::accepted, this, [this] {
+            if (name_->text().trimmed().isEmpty() || address_->text().trimmed().isEmpty()) {
+                QMessageBox::warning(this, "信息不完整", "请填写设备名称和 IP/RTSP 地址。");
+                return;
+            }
+            const auto value = result();
+            if (CameraAddress::fromDevice(value).isEmpty()) {
+                QMessageBox::warning(this, "无效视频地址", "请输入有效的 IPv4、域名、[IPv6] 或完整 rtsp:// URL。");
+                return;
+            }
+            bool ok = true;
+            if (!latitude_->text().trimmed().isEmpty()) {
+                const double lat = latitude_->text().toDouble(&ok);
+                if (!ok || lat < -90 || lat > 90) {
+                    QMessageBox::warning(this, "纬度无效", "WGS84 纬度范围为 -90 到 90。"); return;
+                }
+            }
+            if (!longitude_->text().trimmed().isEmpty()) {
+                const double lon = longitude_->text().toDouble(&ok);
+                if (!ok || lon < -180 || lon > 180) {
+                    QMessageBox::warning(this, "经度无效", "WGS84 经度范围为 -180 到 180。"); return;
+                }
+            }
+            accept();
+        });
+        root->addWidget(buttons);
+    }
+
+    QJsonObject result() const {
+        return {
+            {"name", name_->text().trimmed()},
+            {"address", address_->text().trimmed()},
+            {"port", port_->value()},
+            {"vendor", vendor_->currentData().toString()},
+            {"username", username_->text()},
+            {"password", password_->text()},
+            {"latitude", latitude_->text().trimmed()},
+            {"longitude", longitude_->text().trimmed()},
+            {"type", "摄像机"}
+        };
+    }
+private:
+    QLineEdit *name_ = nullptr, *address_ = nullptr, *username_ = nullptr;
+    QLineEdit *password_ = nullptr, *latitude_ = nullptr, *longitude_ = nullptr;
+    QSpinBox* port_ = nullptr;
+    QComboBox* vendor_ = nullptr;
+};
+
+QPushButton* actionButton(const QString& title, const char* role, QWidget* parent) {
+    auto* b = new QPushButton(title, parent);
+    b->setProperty("role", role);
+    return b;
+}
+}
+
+RoadsideMainWindow::RoadsideMainWindow(QWidget* parent) : QMainWindow(parent) {
+    setWindowTitle("CV2X设备管理和展示系统 - RoadsideStation");
+    setMinimumSize(1100, 680);
+    resize(1550, 900);
+    setStyleSheet(kPanelStyle);
+    loadDevices();
+    buildUi();
+    changePrimary(0);
+    changeCategory(4); // Open inventory first, matching screenshot.
+}
+
+QString RoadsideMainWindow::deviceFilePath() const {
+    return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)
+        + "/devices.json";
+}
+
+void RoadsideMainWindow::loadDevices() {
+    QFile file(deviceFilePath());
+    if (!file.open(QIODevice::ReadOnly)) return;
+    const auto document = QJsonDocument::fromJson(file.readAll());
+    if (document.isArray()) devices_ = document.array();
+}
+
+void RoadsideMainWindow::saveDevices() const {
+    const QString path = deviceFilePath();
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        QMessageBox::warning(const_cast<RoadsideMainWindow*>(this), "保存失败",
+                             "无法保存设备列表：" + file.errorString());
+        return;
+    }
+    file.write(QJsonDocument(devices_).toJson(QJsonDocument::Indented));
+    if (!file.commit()) {
+        QMessageBox::warning(const_cast<RoadsideMainWindow*>(this), "保存失败",
+                             "写入设备列表失败：" + file.errorString());
+    } else {
+        QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    }
+}
+
+QWidget* RoadsideMainWindow::makePlaceholder(const QString& title, const QString& detail) {
+    auto* page = new QWidget;
+    auto* box = new QVBoxLayout(page);
+    auto* label = new QLabel(title, page);
+    label->setProperty("role", "pageTitle");
+    box->addWidget(label);
+    auto* text = new QLabel(detail, page);
+    text->setStyleSheet("color:#64748b;font-size:14px;");
+    text->setWordWrap(true);
+    box->addWidget(text);
+    box->addStretch();
+    box->setContentsMargins(24, 22, 24, 24);
+    return page;
+}
+
+void RoadsideMainWindow::buildUi() {
+    auto* root = new QWidget(this);
+    auto* row = new QHBoxLayout(root);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(0);
+
+    auto* primary = new QWidget(root);
+    primary->setObjectName("PrimaryNav");
+    primary->setFixedWidth(194);
+    auto* nav = new QVBoxLayout(primary);
+    nav->setContentsMargins(0, 0, 0, 0);
+    nav->setSpacing(0);
+    auto* brand = new QLabel("CV2X\n设备管理与展示系统", primary);
+    brand->setStyleSheet("color:#54e3d2;font-size:21px;font-weight:bold;padding:18px 12px;background:#0c1425;");
+    brand->setMinimumHeight(120);
+    nav->addWidget(brand);
+    const QStringList primaryNames = {"设备管理", "场景展示", "RSU配置", "车辆模拟", "RSU数据", "设备展示"};
+    for (int i = 0; i < primaryNames.size(); ++i) {
+        auto* button = actionButton(primaryNames[i], "primaryNav", primary);
+        button->setMinimumHeight(52);
+        nav->addWidget(button);
+        primaryButtons_.append(button);
+        connect(button, &QPushButton::clicked, this, [this, i] { changePrimary(i); });
+    }
+    nav->addStretch();
+    row->addWidget(primary);
+
+    subNav_ = new QWidget(root);
+    subNav_->setObjectName("SubNav");
+    subNav_->setFixedWidth(185);
+    auto* categories = new QVBoxLayout(subNav_);
+    categories->setContentsMargins(10, 18, 10, 0);
+    categories->setSpacing(7);
+    auto* subHeader = new QLabel("设备类型", subNav_);
+    subHeader->setStyleSheet("color:#64748b;font-weight:bold;padding:0 8px;");
+    categories->addWidget(subHeader);
+    const QStringList categoryNames = {"摄像机", "激光雷达", "毫米波雷达", "RSU", "设备列表"};
+    for (int i = 0; i < categoryNames.size(); ++i) {
+        auto* button = actionButton(categoryNames[i], "subNav", subNav_);
+        button->setMinimumHeight(49);
+        categories->addWidget(button);
+        categoryButtons_.append(button);
+        connect(button, &QPushButton::clicked, this, [this, i] { changeCategory(i); });
+    }
+    categories->addStretch();
+    row->addWidget(subNav_);
+
+    mainStack_ = new QStackedWidget(root);
+    deviceStack_ = new QStackedWidget(mainStack_);
+    mainStack_->addWidget(deviceStack_);
+
+    // Camera page: adaptive grid of embedded CameraWidgets.
+    cameraPage_ = new QWidget(deviceStack_);
+    auto* cameraLayout = new QVBoxLayout(cameraPage_);
+    cameraLayout->setContentsMargins(18, 20, 18, 20);
+    auto* cameraHeader = new QHBoxLayout;
+    cameraTitle_ = new QLabel("摄像机", cameraPage_);
+    cameraTitle_->setProperty("role", "pageTitle");
+    cameraHeader->addWidget(cameraTitle_);
+    cameraHeader->addStretch();
+    auto* addCameraButton = actionButton("添加新设备（摄像机）", "action", cameraPage_);
+    connect(addCameraButton, &QPushButton::clicked, this, &RoadsideMainWindow::addCamera);
+    cameraHeader->addWidget(addCameraButton);
+    cameraLayout->addLayout(cameraHeader);
+    cameraScroll_ = new QScrollArea(cameraPage_);
+    cameraScroll_->setWidgetResizable(true);
+    auto* canvas = new QWidget;
+    canvas->setStyleSheet("background:#ffffff;");
+    cameraGrid_ = new QGridLayout(canvas);
+    cameraGrid_->setContentsMargins(14, 14, 14, 14);
+    cameraGrid_->setSpacing(12);
+    cameraScroll_->setWidget(canvas);
+    cameraLayout->addWidget(cameraScroll_, 1);
+    deviceStack_->addWidget(cameraPage_);
+
+    deviceStack_->addWidget(makePlaceholder("激光雷达", "已保留 Fairy 48线雷达模块；当前没有设备，稍后继续接入。"));
+    deviceStack_->addWidget(makePlaceholder("毫米波雷达", "毫米波雷达管理入口已预留。"));
+    deviceStack_->addWidget(makePlaceholder("RSU", "RSU 管理入口已预留，后续接入 MQTT / PC5。"));
+
+    listPage_ = new QWidget(deviceStack_);
+    auto* listLayout = new QVBoxLayout(listPage_);
+    listLayout->setContentsMargins(18, 20, 18, 20);
+    auto* listHeader = new QHBoxLayout;
+    auto* listTitle = new QLabel("已添加设备列表", listPage_);
+    listTitle->setProperty("role", "pageTitle");
+    listHeader->addWidget(listTitle);
+    listHeader->addStretch();
+    auto* add = actionButton("添加新设备", "action", listPage_);
+    auto* edit = actionButton("修改设备", "warning", listPage_);
+    auto* remove = actionButton("删除设备", "danger", listPage_);
+    connect(add, &QPushButton::clicked, this, &RoadsideMainWindow::addCamera);
+    connect(edit, &QPushButton::clicked, this, &RoadsideMainWindow::editSelectedDevice);
+    connect(remove, &QPushButton::clicked, this, &RoadsideMainWindow::removeSelectedDevice);
+    listHeader->addWidget(add);
+    listHeader->addWidget(edit);
+    listHeader->addWidget(remove);
+    listLayout->addLayout(listHeader);
+    deviceTable_ = new QTableWidget(listPage_);
+    deviceTable_->setColumnCount(8);
+    deviceTable_->setHorizontalHeaderLabels({
+        "设备类型", "名称", "IP/RTSP", "端口", "用户名", "密码", "协议/标签", "经纬度"});
+    deviceTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    deviceTable_->setSelectionMode(QAbstractItemView::SingleSelection);
+    deviceTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    deviceTable_->setAlternatingRowColors(true);
+    deviceTable_->verticalHeader()->setVisible(false);
+    deviceTable_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    listLayout->addWidget(deviceTable_, 1);
+    deviceStack_->addWidget(listPage_);
+
+    const QStringList otherNotes = {
+        "场景展示模块入口已预留。",
+        "RSU配置模块入口已预留。",
+        "车辆模拟模块入口已预留。",
+        "RSU数据模块入口已预留。",
+        "设备展示模块入口已预留。"
+    };
+    for (int i = 0; i < otherNotes.size(); ++i)
+        mainStack_->addWidget(makePlaceholder(primaryNames[i+1], otherNotes[i]));
+    row->addWidget(mainStack_, 1);
+    setCentralWidget(root);
+    refreshDeviceTable();
+    rebuildCameraTiles();
+}
+
+void RoadsideMainWindow::changePrimary(int index) {
+    activePrimary_ = index;
+    for (int i = 0; i < primaryButtons_.size(); ++i)
+        refreshButtonStyle(primaryButtons_[i], i == index);
+    subNav_->setVisible(index == 0);
+    mainStack_->setCurrentIndex(index);
+}
+
+void RoadsideMainWindow::changeCategory(int index) {
+    activeCategory_ = index;
+    for (int i = 0; i < categoryButtons_.size(); ++i)
+        refreshButtonStyle(categoryButtons_[i], i == index);
+    deviceStack_->setCurrentIndex(index);
+    if (index == 4) refreshDeviceTable();
+    if (index == 0) rebuildCameraTiles();
+}
+
+int RoadsideMainWindow::selectedDeviceIndex() const {
+    if (!deviceTable_ || !deviceTable_->currentItem()) return -1;
+    const int row = deviceTable_->currentRow();
+    return row >= 0 && row < devices_.size() ? row : -1;
+}
+
+void RoadsideMainWindow::refreshDeviceTable() {
+    if (!deviceTable_) return;
+    deviceTable_->setRowCount(devices_.size());
+    for (int row = 0; row < devices_.size(); ++row) {
+        const QJsonObject item = devices_[row].toObject();
+        const QString address = item.value("address").toString();
+        QString safeAddress = address;
+        // Do not put userinfo/password into the inventory table.
+        if (address.startsWith("rtsp://", Qt::CaseInsensitive) ||
+            address.startsWith("rtsps://", Qt::CaseInsensitive)) {
+            QUrl url(address);
+            url.setUserName(QString());
+            url.setPassword(QString());
+            safeAddress = url.toString(QUrl::FullyEncoded);
+        }
+        const QStringList columns = {
+            item.value("type").toString("摄像机"), item.value("name").toString(),
+            safeAddress, QString::number(item.value("port").toInt(554)),
+            item.value("username").toString(), "******",
+            item.value("vendor").toString(), item.value("latitude").toString() + ", " +
+            item.value("longitude").toString()
+        };
+        for (int col = 0; col < columns.size(); ++col) {
+            auto* cell = new QTableWidgetItem(columns[col]);
+            cell->setTextAlignment(Qt::AlignVCenter | (col == 0 ? Qt::AlignHCenter : Qt::AlignLeft));
+            deviceTable_->setItem(row, col, cell);
+        }
+        deviceTable_->setRowHeight(row, 42);
+    }
+}
+
+void RoadsideMainWindow::rebuildCameraTiles() {
+    if (!cameraGrid_ || !cameraScroll_) return;
+    const int width = cameraScroll_->viewport()->width();
+    const int desiredColumns = width >= 1250 ? 3 : (width >= 730 ? 2 : 1);
+    const int count = devices_.size();
+    if (gridColumns_ == desiredColumns && tiles_.size() == count) return;
+    gridColumns_ = desiredColumns;
+
+    while (QLayoutItem* item = cameraGrid_->takeAt(0)) delete item;
+    for (auto* tile : tiles_) tile->hide();
+    if (tiles_.size() != count) {
+        for (auto* tile : tiles_) tile->deleteLater();
+        tiles_.clear();
+        for (const auto& device : devices_) {
+            const QJsonObject info = device.toObject();
+            const QStringList urls = CameraAddress::fromDevice(info);
+            auto* tile = new CameraWidget(urls, cameraScroll_->widget());
+            tile->setObjectName(info.value("id").toString());
+            tiles_.append(tile);
+        }
+    }
+    for (int i = 0; i < tiles_.size(); ++i) {
+        tiles_[i]->setMinimumWidth(300);
+        tiles_[i]->show();
+        cameraGrid_->addWidget(tiles_[i], i / desiredColumns, i % desiredColumns);
+    }
+    for (int col = 0; col < desiredColumns; ++col)
+        cameraGrid_->setColumnStretch(col, 1);
+    cameraGrid_->setRowStretch((tiles_.size() + desiredColumns - 1) / desiredColumns, 1);
+    cameraTitle_->setText(QString("摄像机  (%1)").arg(tiles_.size()));
+}
+
+void RoadsideMainWindow::addCamera() {
+    CameraDialog dialog(this);
+    if (dialog.exec() != QDialog::Accepted) return;
+    QJsonObject device = dialog.result();
+    device["id"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    devices_.append(device);
+    saveDevices();
+    refreshDeviceTable();
+    rebuildCameraTiles();
+}
+
+void RoadsideMainWindow::editSelectedDevice() {
+    const int index = selectedDeviceIndex();
+    if (index < 0) {
+        QMessageBox::information(this, "选择设备", "请先在设备列表中选择一行。");
+        return;
+    }
+    const QJsonObject current = devices_[index].toObject();
+    CameraDialog dialog(this, current);
+    if (dialog.exec() != QDialog::Accepted) return;
+    QJsonObject edited = dialog.result();
+    edited["id"] = current.value("id").toString();
+    devices_[index] = edited;
+    saveDevices();
+    refreshDeviceTable();
+    // Recreate the affected preview because RTSP URL may have changed.
+    for (auto* tile : tiles_) tile->deleteLater();
+    tiles_.clear();
+    gridColumns_ = 0;
+    rebuildCameraTiles();
+}
+
+void RoadsideMainWindow::removeSelectedDevice() {
+    const int index = selectedDeviceIndex();
+    if (index < 0) {
+        QMessageBox::information(this, "选择设备", "请先在设备列表中选择一行。");
+        return;
+    }
+    if (QMessageBox::question(this, "删除设备", "确定删除当前选中的设备吗？") != QMessageBox::Yes)
+        return;
+    devices_.removeAt(index);
+    saveDevices();
+    refreshDeviceTable();
+    for (auto* tile : tiles_) tile->deleteLater();
+    tiles_.clear();
+    gridColumns_ = 0;
+    rebuildCameraTiles();
+}
+
+void RoadsideMainWindow::resizeEvent(QResizeEvent* event) {
+    QMainWindow::resizeEvent(event);
+    if (cameraScroll_ && activeCategory_ == 0 && activePrimary_ == 0)
+        rebuildCameraTiles();
+}
