@@ -18,6 +18,9 @@ add_executable(RoadsideStation
     LiDARPerception/src/FairyMonitorWindow.cpp
     LiDARPerception/include/FairyMonitorWindow.h
     LiDARPerception/include/FairyProtocol.h
+    LiDARPerception/include/Helios16Protocol.h
+    LiDARPerception/include/Helios16Panel.h
+    LiDARPerception/src/Helios16Panel.cpp
     Camera/src/CameraWidget.cpp
     Camera/python/inference_server.py
     Camera/include/CameraWidget.h
@@ -31,6 +34,10 @@ if(BUILD_TESTING)
     add_executable(test_fairy_protocol LiDARPerception/tests/test_fairy_protocol.cpp)
     target_include_directories(test_fairy_protocol PRIVATE LiDARPerception/include)
     add_test(NAME fairy_protocol COMMAND test_fairy_protocol)
+
+    add_executable(test_helios16_protocol LiDARPerception/tests/test_helios16_protocol.cpp)
+    target_include_directories(test_helios16_protocol PRIVATE LiDARPerception/include)
+    add_test(NAME helios16_protocol COMMAND test_helios16_protocol)
 
     add_executable(test_camera_address App/tests/test_camera_address.cpp)
     target_include_directories(test_camera_address PRIVATE App)
