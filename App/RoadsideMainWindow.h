@@ -6,6 +6,7 @@
 
 class QButtonGroup;
 class QGridLayout;
+class QVBoxLayout;
 class QHBoxLayout;
 class QLabel;
 class QListWidget;
@@ -32,6 +33,8 @@ private:
     void refreshDeviceTable();
     void rebuildCameraTiles();
     void addCamera();
+    void addLidar();
+    void refreshLidarPage();
     void editSelectedDevice();
     void removeSelectedDevice();
     void saveDevices() const;
@@ -45,6 +48,11 @@ private:
     QWidget* subNav_ = nullptr;
     QWidget* cameraPage_ = nullptr;
     QWidget* listPage_ = nullptr;
+    QWidget* lidarPage_ = nullptr;
+    QWidget* lidarViewer_ = nullptr;
+    QVBoxLayout* lidarContentLayout_ = nullptr;
+    QLabel* lidarSummary_ = nullptr;
+    QPushButton* lidarAddButton_ = nullptr;
     QGridLayout* cameraGrid_ = nullptr;
     QScrollArea* cameraScroll_ = nullptr;
     QTableWidget* deviceTable_ = nullptr;
