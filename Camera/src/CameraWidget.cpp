@@ -107,6 +107,9 @@ CameraWidget::CameraWidget(QWidget* parent)
 CameraWidget::CameraWidget(const QStringList& sources, QWidget* parent)
     : QWidget(parent), sources_(sources) {
     auto* root = new QVBoxLayout(this);
+    cameraName_ = new QLabel("摄像机", this);
+    cameraName_->setStyleSheet("font-size: 15px; font-weight: 700; color: #223247;");
+    root->addWidget(cameraName_);
     auto* row = new QHBoxLayout;
     connect_ = new QPushButton("连接摄像头", this);
     disconnect_ = new QPushButton("断开", this);
@@ -347,4 +350,8 @@ void CameraWidget::readInferenceErrors() {
     inferenceErrorText_ += chunk;
     if (inferenceErrorText_.size() > 4000)
         inferenceErrorText_ = inferenceErrorText_.right(4000);
+}
+
+void CameraWidget::setCameraName(const QString& name) {
+    if (cameraName_) cameraName_->setText(name);
 }
