@@ -347,7 +347,6 @@ void RoadsideMainWindow::buildUi() {
     row->addWidget(mainStack_, 1);
     setCentralWidget(root);
     refreshDeviceTable();
-    rebuildCameraTiles();
 }
 
 void RoadsideMainWindow::changePrimary(int index) {
@@ -445,6 +444,8 @@ void RoadsideMainWindow::addCamera() {
     devices_.append(device);
     saveDevices();
     refreshDeviceTable();
+    changePrimary(0);
+    changeCategory(0);
     rebuildCameraTiles();
 }
 
