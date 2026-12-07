@@ -24,6 +24,8 @@
 #include <QScrollBar>
 #include <QSpinBox>
 #include <QStackedWidget>
+#include <QStyle>
+#include <QUrl>
 #include <QStandardPaths>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -117,7 +119,7 @@ public:
                 QMessageBox::warning(this, "信息不完整", "请填写设备名称和 IP/RTSP 地址。");
                 return;
             }
-            const auto value = result();
+            const auto value = deviceObject();
             if (CameraAddress::fromDevice(value).isEmpty()) {
                 QMessageBox::warning(this, "无效视频地址", "请输入有效的 IPv4、域名、[IPv6] 或完整 rtsp:// URL。");
                 return;
@@ -140,7 +142,7 @@ public:
         root->addWidget(buttons);
     }
 
-    QJsonObject result() const {
+    QJsonObject deviceObject() const {
         return {
             {"name", name_->text().trimmed()},
             {"address", address_->text().trimmed()},
@@ -437,7 +439,7 @@ void RoadsideMainWindow::rebuildCameraTiles() {
 void RoadsideMainWindow::addCamera() {
     CameraDialog dialog(this);
     if (dialog.exec() != QDialog::Accepted) return;
-    QJsonObject device = dialog.result();
+    QJsonObject device = dialog.deviceObject();
     device["id"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
     devices_.append(device);
     saveDevices();
