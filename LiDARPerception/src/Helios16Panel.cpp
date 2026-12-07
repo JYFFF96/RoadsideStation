@@ -1,4 +1,5 @@
 #include "Helios16Panel.h"
+#include "PointCloudAxisHud.h"
 
 #include <QHBoxLayout>
 #include <QVBoxLayout>
@@ -68,6 +69,12 @@ void Helios16CloudView::paintEvent(QPaintEvent*) {
     painter.setPen(QColor("#d4e1ed"));
     painter.drawText(12,24,"Helios16 / XYZ 透视投影   鼠标拖动旋转，滚轮缩放");
     painter.drawText(12,height()-14,QString("显示点数: %1").arg(points_.size()));
+    // Same projected sensor axes as the point cloud; small viewport-fixed HUD.
+    // Projection: (x,y,z) -> (x*cos(yaw)-y*sin(yaw),
+    //                         -(x*sin(yaw)+y*cos(yaw))*sin(tilt)-z*cos(tilt)).
+    PointCloudAxisHud::draw(painter, rect(),
+        QPointF(cy, -sy*st), QPointF(-sy, -cy*st), QPointF(0.0, -ct));
+
 }
 
 void Helios16CloudView::mousePressEvent(QMouseEvent* e) {
