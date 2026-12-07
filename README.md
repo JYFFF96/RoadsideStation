@@ -239,3 +239,12 @@ ctest --test-dir build -R camera_address --output-on-failure
 Qt Creator：拉取最新 main、重新构建并运行。自动构建还包括 `lidar_inventory` 单元测试（一个雷达限制以及摄像机数量隔离）。
 
 注意：当前 Fairy 48 尚无准确 XYZ 标定和完整三维显示；本次只实现可切换的设备入口，后续才会开发完整 Fairy 48 点云解码/三维渲染。
+
+
+## 点云界面嵌入和左下角坐标系
+
+- 激光雷达点云只在 **设备管理 → 激光雷达** 的内容区域显示，不再弹出独立的 QMainWindow。Fairy48 监视器已改为 QWidget，与 Helios16 统一嵌入设备页。
+- 参考项目 `JYFFF96/LaserRadar` 的 `SimplePointCloudView::drawHudCoordinateAxes()`，在点云视口的**左下角**增加红色 X / 绿色 Y / 蓝色 Z 小坐标系，采用屏幕空间绘制，不会随点云平移到视图以外。
+- Helios16 允许拖动旋转，小坐标系采用与场景一致的投影同步转动。
+- Fairy48 现阶段仍是未校准的二维 XY 极坐标预览：X 朝右，Y 朝上；Z 以圆中点表示“朝向屏幕外”，以免误示为完成三维标定。
+- 原有单台雷达限制、型号选择与设备列表设置不变。Qt Creator 打开工程根目录的 CMakeLists.txt，更新 main 后重新构建即可。
