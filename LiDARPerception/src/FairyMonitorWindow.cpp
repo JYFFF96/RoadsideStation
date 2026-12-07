@@ -1,5 +1,6 @@
 #include "FairyMonitorWindow.h"
 #include "FairyProtocol.h"
+#include "PointCloudAxisHud.h"
 
 #include <QByteArray>
 #include <QHostAddress>
@@ -46,29 +47,28 @@ void PointOverview::paintEvent(QPaintEvent*) {
     p.setPen(QColor("#bcd0dc"));
     p.drawText(12, 22, "Fairy 48TX | raw polar XY preview (UNCALIBRATED)");
     p.drawText(12, height() - 12, "Block azimuth only; not a calibrated 3D point cloud");
+    // Fairy48 is currently an uncalibrated 2D XY top-down projection.
+    // Z is represented by a dot-in-circle (out of the display), not fake 3D.
+    PointCloudAxisHud::draw(p, rect(), QPointF(1.0, 0.0),
+                            QPointF(0.0, -1.0), QPointF(0.0, 0.0), true);
 }
 
 FairyMonitorWindow::FairyMonitorWindow(QWidget* parent, quint16 msopPort,
                                        quint16 difopPort, const QString& sourceIp)
-    : QMainWindow(parent), msopPort_(msopPort), difopPort_(difopPort),
+    : QWidget(parent), msopPort_(msopPort), difopPort_(difopPort),
       sourceFilter_(sourceIp) {
-    setWindowTitle("RoadsideStation | LiDARPerception - Fairy 48TX");
-    resize(1000, 700);
-
-    auto* page = new QWidget(this);
-    auto* layout = new QVBoxLayout(page);
-    stateLabel_ = new QLabel("Connecting UDP ...", page);
-    statsLabel_ = new QLabel("No data received", page);
+    auto* layout = new QVBoxLayout(this);
+    stateLabel_ = new QLabel("Connecting UDP ...", this);
+    statsLabel_ = new QLabel("No data received", this);
     noteLabel_ = new QLabel(
         "Phase 1: UDP protocol monitoring only. XYZ calibration, detection, tracking and RSM are not enabled.",
-        page);
+        this);
     noteLabel_->setWordWrap(true);
-    overview_ = new PointOverview(page);
+    overview_ = new PointOverview(this);
     layout->addWidget(stateLabel_);
     layout->addWidget(statsLabel_);
     layout->addWidget(overview_, 1);
     layout->addWidget(noteLabel_);
-    setCentralWidget(page);
 
     const bool msopBound = msop_.bind(QHostAddress::AnyIPv4, static_cast<quint16>(msopPort_));
     const bool difopBound = difop_.bind(QHostAddress::AnyIPv4, static_cast<quint16>(difopPort_));
