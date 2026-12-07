@@ -20,6 +20,7 @@ add_executable(RoadsideStation
     LiDARPerception/src/FairyMonitorWindow.cpp
     LiDARPerception/include/FairyMonitorWindow.h
     LiDARPerception/include/FairyProtocol.h
+    LiDARPerception/include/PointCloudAxisHud.h
     LiDARPerception/include/Helios16Protocol.h
     LiDARPerception/include/Helios16Panel.h
     LiDARPerception/src/Helios16Panel.cpp
