@@ -12,6 +12,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 #include <atomic>
 
 class CameraWorker final : public QThread {
@@ -20,6 +21,7 @@ public:
     explicit CameraWorker(QObject* parent = nullptr);
     ~CameraWorker() override;
     void setSource(const QString& url);
+    void setSources(const QStringList& urls);
     void requestStop();
 signals:
     void frameReady(const QImage& frame);
@@ -29,6 +31,7 @@ protected:
     void run() override;
 private:
     QString source_;
+    QStringList sources_;
     std::atomic_bool stopping_{false};
 };
 
@@ -36,6 +39,7 @@ class CameraWidget final : public QWidget {
     Q_OBJECT
 public:
     explicit CameraWidget(QWidget* parent = nullptr);
+    explicit CameraWidget(const QStringList& sources, QWidget* parent = nullptr);
     ~CameraWidget() override;
 private slots:
     void startCamera();
@@ -48,6 +52,8 @@ private slots:
     void sendFrameToInference(const QImage& frame);
 private:
     QString loadSource() const;
+    QStringList sources_;
+    bool autoDetection_ = true;
     void updateDisplay();
     QLabel* video_ = nullptr;
     QLabel* status_ = nullptr;
