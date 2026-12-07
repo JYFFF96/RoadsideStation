@@ -422,6 +422,7 @@ void RoadsideMainWindow::rebuildCameraTiles() {
             const QStringList urls = CameraAddress::fromDevice(info);
             auto* tile = new CameraWidget(urls, cameraScroll_->widget());
             tile->setObjectName(info.value("id").toString());
+            tile->setCameraName(info.value("name").toString());
             tiles_.append(tile);
         }
     }
