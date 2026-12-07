@@ -8,7 +8,6 @@
 #include <QPainter>
 #include <QPaintEvent>
 #include <QPen>
-#include <QSettings>
 #include <QVBoxLayout>
 #include <QtMath>
 
@@ -49,7 +48,10 @@ void PointOverview::paintEvent(QPaintEvent*) {
     p.drawText(12, height() - 12, "Block azimuth only; not a calibrated 3D point cloud");
 }
 
-FairyMonitorWindow::FairyMonitorWindow(QWidget* parent) : QMainWindow(parent) {
+FairyMonitorWindow::FairyMonitorWindow(QWidget* parent, quint16 msopPort,
+                                       quint16 difopPort, const QString& sourceIp)
+    : QMainWindow(parent), msopPort_(msopPort), difopPort_(difopPort),
+      sourceFilter_(sourceIp) {
     setWindowTitle("RoadsideStation | LiDARPerception - Fairy 48TX");
     resize(1000, 700);
 
@@ -68,10 +70,6 @@ FairyMonitorWindow::FairyMonitorWindow(QWidget* parent) : QMainWindow(parent) {
     layout->addWidget(noteLabel_);
     setCentralWidget(page);
 
-    // Optional runtime config: LiDARPerception/config/fairy.ini, relative to process working directory.
-    QSettings ini("LiDARPerception/config/fairy.ini", QSettings::IniFormat);
-    msopPort_ = ini.value("LiDAR/msop_port", 6699).toInt();
-    difopPort_ = ini.value("LiDAR/difop_port", 7788).toInt();
     const bool msopBound = msop_.bind(QHostAddress::AnyIPv4, static_cast<quint16>(msopPort_));
     const bool difopBound = difop_.bind(QHostAddress::AnyIPv4, static_cast<quint16>(difopPort_));
     stateLabel_->setText(QString("Fairy MSOP UDP/%1: %2 | DIFOP UDP/%3: %4")
@@ -95,7 +93,9 @@ void FairyMonitorWindow::onMsopReady() {
             continue;
         }
         QByteArray bytes(static_cast<int>(length), 0);
-        const auto received = msop_.readDatagram(bytes.data(), bytes.size());
+        QHostAddress sender;
+        const auto received = msop_.readDatagram(bytes.data(), bytes.size(), &sender);
+        if (!sourceFilter_.isNull() && sender != sourceFilter_) continue;
         fairy::MsopPacket packet;
         if (received <= 0 ||
             !fairy::parseMsop(reinterpret_cast<const std::uint8_t*>(bytes.constData()),
@@ -126,7 +126,9 @@ void FairyMonitorWindow::onDifopReady() {
             continue;
         }
         QByteArray bytes(static_cast<int>(length), 0);
-        const auto received = difop_.readDatagram(bytes.data(), bytes.size());
+        QHostAddress sender;
+        const auto received = difop_.readDatagram(bytes.data(), bytes.size(), &sender);
+        if (!sourceFilter_.isNull() && sender != sourceFilter_) continue;
         fairy::DifopPacket packet;
         if (received <= 0 ||
             !fairy::parseDifop(reinterpret_cast<const std::uint8_t*>(bytes.constData()),
