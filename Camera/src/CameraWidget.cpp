@@ -35,6 +35,12 @@ CameraWorker::~CameraWorker() {
 
 void CameraWorker::setSource(const QString& url) {
     source_ = url;
+    sources_ = {url};
+}
+
+void CameraWorker::setSources(const QStringList& urls) {
+    sources_ = urls;
+    source_ = urls.value(0);
 }
 
 void CameraWorker::requestStop() {
@@ -43,8 +49,8 @@ void CameraWorker::requestStop() {
 
 void CameraWorker::run() {
     stopping_.store(false);
-    const std::string source = source_.toStdString();
-    if (source.empty()) {
+    const QStringList urls = sources_.isEmpty() ? QStringList{source_} : sources_;
+    if (urls.isEmpty() || urls.first().isEmpty()) {
         emit statusChanged("RTSP 视频流地址为空");
         return;
     }
@@ -54,11 +60,18 @@ void CameraWorker::run() {
         cv::VideoCapture capture;
         // OpenCV FFmpeg backend supports RTSP. Timeout properties depend on the installed OpenCV build.
         const std::vector<int> params{
-            cv::CAP_PROP_OPEN_TIMEOUT_MSEC, 5000,
+            cv::CAP_PROP_OPEN_TIMEOUT_MSEC, 3500,
             cv::CAP_PROP_READ_TIMEOUT_MSEC, 3000
         };
-        bool opened = capture.open(source, cv::CAP_FFMPEG, params);
-        if (!opened) opened = capture.open(source, cv::CAP_ANY);
+        bool opened = false;
+        for (const QString& url : urls) {
+            if (stopping_.load()) break;
+            if (url.isEmpty()) continue;
+            const std::string candidate = url.toStdString();
+            // Never log the URL: it may contain camera credentials.
+            opened = capture.open(candidate, cv::CAP_FFMPEG, params);
+            if (opened) break;
+        }
         if (!opened) {
             emit statusChanged("连接失败，3秒后重试");
         } else {
@@ -88,7 +101,11 @@ void CameraWorker::run() {
     emit statusChanged("已停止");
 }
 
-CameraWidget::CameraWidget(QWidget* parent) : QWidget(parent) {
+CameraWidget::CameraWidget(QWidget* parent)
+    : CameraWidget(QStringList{QString::fromUtf8(kCameraRtspUrl)}, parent) {}
+
+CameraWidget::CameraWidget(const QStringList& sources, QWidget* parent)
+    : QWidget(parent), sources_(sources) {
     auto* root = new QVBoxLayout(this);
     auto* row = new QHBoxLayout;
     connect_ = new QPushButton("连接摄像头", this);
@@ -146,6 +163,8 @@ CameraWidget::CameraWidget(QWidget* parent) : QWidget(parent) {
     fpsTimer_.start(1000);
     // Open the configured camera automatically after the main Qt event loop starts.
     QTimer::singleShot(0, this, &CameraWidget::startCamera);
+    if (autoDetection_)
+        QTimer::singleShot(0, this, &CameraWidget::toggleDetection);
 }
 
 CameraWidget::~CameraWidget() {
@@ -159,7 +178,7 @@ CameraWidget::~CameraWidget() {
 
 QString CameraWidget::loadSource() const {
     // Fixed RTSP URL in local C++ header; no INI configuration.
-    return QString::fromUtf8(kCameraRtspUrl);
+    return sources_.value(0);
 }
 
 void CameraWidget::startCamera() {
@@ -169,7 +188,7 @@ void CameraWidget::startCamera() {
         status_->setText("缺少 RTSP 地址：请设置 CameraLocalCredentials.h 中的常量");
         return;
     }
-    worker_->setSource(source);
+    worker_->setSources(sources_);
     connect_->setEnabled(false);
     disconnect_->setEnabled(true);
     worker_->start();
