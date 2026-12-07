@@ -139,3 +139,45 @@ python3 -m unittest discover -s Camera/python/tests -v
 ```
 
 In Qt Creator: pull the latest main branch, rebuild as usual (Ctrl+B), run (Ctrl+R), and click **开启 YOLOv8 检测**. No additional INI changes or extra video widgets are needed.
+
+
+## CV2X 设备管理与展示界面（2026-12）
+
+Qt Creator 打开项目根目录的 `CMakeLists.txt`，选择已配置的 Qt 6 / GCC Kit，直接构建运行。无需切换为 qmake。第一版 UI 根据设备管理原型提供：
+
+- 一级菜单：设备管理、场景展示、RSU配置、车辆模拟、RSU数据、设备展示。
+- 设备管理二级菜单：摄像机、激光雷达、毫米波雷达、RSU、设备列表。
+- 摄像机页面：空白栅格 + 添加新设备按钮；添加后自动切换至摄像机页面，在栅格中自动拉取视频，并尝试启动 YOLOv8 检测。
+- 设备列表：摄像机的添加 / 修改 / 删除；密码列脱敏，其他设备分类及一级业务模块目前为入口占位（原来的 LiDAR 模块源码仍保留）。
+- 摄像机管理持久化：本地用户目录的 `AppConfigLocation/devices.json`，不提交到 Git。当前密码以明文保存在**本机受文件权限保护的 JSON** 中，适用于受控测试环境，不适合直接用于多用户或生产部署。
+
+### 摄像机地址格式
+
+支持两种输入：
+
+1. 只输入 IP / 主机名 / `IP:端口`：选择厂商预设或自动尝试常见路径。
+2. 直接输入完整 `rtsp://...`：按原样使用其路径和查询参数，必要时补充独立填写的用户凭据。
+
+| 厂商/格式 | 主码流路径（示例） |
+| --- | --- |
+| 海康旧版 | `/h264/ch1/main/av_stream` |
+| 海康新版 | `/Streaming/Channels/101` |
+| 海康新版子码流 | `/Streaming/Channels/102` |
+| 大华 | `/cam/realmonitor?channel=1&subtype=0` |
+| 宇视 | `/media/video1` |
+| Axis | `/axis-media/media.amp` |
+| 其他设备 | 粘贴完整 RTSP URL |
+
+选择“自动尝试常见格式”时，将逐个尝试上述常见路径。这不等同于 ONVIF 自动发现，也不保证任意型号或 NVR 通道可用。后续可通过 ONVIF GetStreamUri 获取设备真实的流地址。
+
+新增摄像机后，每路画面对应一个独立的视频接收线程及 Python YOLOv8 进程；多个摄像机可能占用较多显存。建议先添加一台验证，观察 GPU 显存和推理 FPS，再逐步增加。当前视频没有融合或统一跟踪。
+
+运行环境只需先按 Camera V0.2 的说明在工程目录部署 Python 依赖（例如 `.venv`）。日常操作使用 Qt Creator 的“构建 / 运行”即可。
+
+### 设备 URL 逻辑测试
+
+```bash
+ctest --test-dir build -R camera_address --output-on-failure
+```
+
+此测试检查 RTSP 供应商模板、特殊字符 URL 编码、完整 URL 优先级和错误格式拒绝。实际网络连通性、GPU 多进程资源消耗仍需在本机实测。
