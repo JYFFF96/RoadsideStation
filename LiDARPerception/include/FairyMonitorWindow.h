@@ -7,6 +7,8 @@
 #include <QLabel>
 #include <QTimer>
 #include <QWidget>
+#include <QHostAddress>
+#include <QString>
 
 class PointOverview final : public QWidget {
 public:
@@ -21,7 +23,9 @@ private:
 class FairyMonitorWindow final : public QMainWindow {
     Q_OBJECT
 public:
-    explicit FairyMonitorWindow(QWidget* parent = nullptr);
+    explicit FairyMonitorWindow(QWidget* parent = nullptr,
+                                quint16 msopPort = 6699, quint16 difopPort = 7788,
+                                const QString& sourceIp = QString());
 private:
     void onMsopReady();
     void onDifopReady();
@@ -42,4 +46,5 @@ private:
     quint64 previousMsop_ = 0;
     int msopPort_ = 6699;
     int difopPort_ = 7788;
+    QHostAddress sourceFilter_;
 };
