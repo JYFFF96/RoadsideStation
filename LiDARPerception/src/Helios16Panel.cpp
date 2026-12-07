@@ -53,12 +53,6 @@ void Helios16CloudView::paintEvent(QPaintEvent*) {
         painter.drawLine(a,b); painter.drawLine(b,c);
         painter.drawLine(c,d); painter.drawLine(d,a);
     }
-    painter.setPen(QPen(QColor("#e74c3c"),2));
-    painter.drawLine(project(0,0,0),project(15,0,0));
-    painter.setPen(QPen(QColor("#2ecc71"),2));
-    painter.drawLine(project(0,0,0),project(0,15,0));
-    painter.setPen(QPen(QColor("#3498db"),2));
-    painter.drawLine(project(0,0,0),project(0,0,15));
     for (const auto& point:points_) {
         const QPointF screen=project(point.x,point.y,point.z);
         if (!rect().contains(screen.toPoint())) continue;
