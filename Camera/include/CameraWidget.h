@@ -40,6 +40,7 @@ class CameraWidget final : public QWidget {
 public:
     explicit CameraWidget(QWidget* parent = nullptr);
     explicit CameraWidget(const QStringList& sources, QWidget* parent = nullptr);
+    void setCameraName(const QString& name);
     ~CameraWidget() override;
 private slots:
     void startCamera();
@@ -55,6 +56,7 @@ private:
     QStringList sources_;
     bool autoDetection_ = true;
     void updateDisplay();
+    QLabel* cameraName_ = nullptr;
     QLabel* video_ = nullptr;
     QLabel* status_ = nullptr;
     QLabel* stats_ = nullptr;
