@@ -1,6 +1,7 @@
 #include "RoadsideMainWindow.h"
 #include "CameraAddress.h"
 #include "CameraWidget.h"
+#include "Helios16Panel.h"
 
 #include <QComboBox>
 #include <QDialog>
@@ -300,7 +301,7 @@ void RoadsideMainWindow::buildUi() {
     cameraLayout->addWidget(cameraScroll_, 1);
     deviceStack_->addWidget(cameraPage_);
 
-    deviceStack_->addWidget(makePlaceholder("激光雷达", "已保留 Fairy 48线雷达模块；当前没有设备，稍后继续接入。"));
+    deviceStack_->addWidget(new Helios16Panel(deviceStack_));
     deviceStack_->addWidget(makePlaceholder("毫米波雷达", "毫米波雷达管理入口已预留。"));
     deviceStack_->addWidget(makePlaceholder("RSU", "RSU 管理入口已预留，后续接入 MQTT / PC5。"));
 
