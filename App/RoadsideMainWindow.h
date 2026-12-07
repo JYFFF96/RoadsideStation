@@ -39,7 +39,6 @@ private:
     QString deviceFilePath() const;
     int selectedDeviceIndex() const;
     QWidget* makePlaceholder(const QString& title, const QString& detail);
-    QPushButton* makeNavButton(const QString& text, const QString& activeKey);
 
     QStackedWidget* mainStack_ = nullptr;
     QStackedWidget* deviceStack_ = nullptr;
