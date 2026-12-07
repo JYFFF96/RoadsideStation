@@ -3,8 +3,6 @@
 #include <QImage>
 #include <QByteArray>
 #include <QLabel>
-#include <QPushButton>
-#include <QTimer>
 #include <QWidget>
 #include <QThread>
 #include <QProcess>
@@ -44,25 +42,17 @@ public:
     ~CameraWidget() override;
 private slots:
     void startCamera();
-    void stopCamera();
     void showFrame(const QImage& frame);
-    void updateStats();
-    void toggleDetection();
+    void startDetection();
     void readInferenceResults();
     void readInferenceErrors();
     void sendFrameToInference(const QImage& frame);
 private:
     QString loadSource() const;
     QStringList sources_;
-    bool autoDetection_ = true;
     void updateDisplay();
     QLabel* cameraName_ = nullptr;
     QLabel* video_ = nullptr;
-    QLabel* status_ = nullptr;
-    QLabel* stats_ = nullptr;
-    QPushButton* connect_ = nullptr;
-    QPushButton* disconnect_ = nullptr;
-    QPushButton* detection_ = nullptr;
     QLabel* detectionStats_ = nullptr;
     QProcess* inference_ = nullptr;
     QElapsedTimer inferenceClock_;
@@ -76,8 +66,4 @@ private:
     QString inferenceErrorText_;
     QImage lastFrame_;
     CameraWorker* worker_ = nullptr;
-    QTimer fpsTimer_;
-    quint64 frames_ = 0;
-    int width_ = 0;
-    int height_ = 0;
 };
