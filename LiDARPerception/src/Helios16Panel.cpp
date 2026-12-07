@@ -87,7 +87,10 @@ void Helios16CloudView::wheelEvent(QWheelEvent* e) {
     update();
 }
 
-Helios16Panel::Helios16Panel(QWidget* parent) : QWidget(parent) {
+Helios16Panel::Helios16Panel(QWidget* parent, quint16 msopPort,
+                             quint16 difopPort, const QString& sourceIp)
+    : QWidget(parent), msopPort_(msopPort), difopPort_(difopPort),
+      sourceFilter_(sourceIp) {
     auto* layout=new QVBoxLayout(this);
     auto* header=new QLabel("Helios 16 ｜ 实时激光点云",this);
     header->setStyleSheet("font-size:19px;font-weight:bold;color:#20314a");
@@ -101,7 +104,7 @@ Helios16Panel::Helios16Panel(QWidget* parent) : QWidget(parent) {
     layout->addWidget(calibration_);
     view_=new Helios16CloudView(this);
     layout->addWidget(view_,1);
-    auto* tip=new QLabel("默认监听 UDP 6699（MSOP）和 7788（DIFOP）。请确保设备目的 IP 为 Ubuntu 网卡 IP。\n"
+    auto* tip=new QLabel("监听用户配置的 UDP MSOP/DIFOP 端口。请确保雷达目的 IP 为 Ubuntu 网卡 IP。\n"
                          "当前为 XYZ 透视投影预览，光心半径 R 取 0；尚未实现按点时序去畸变。",this);
     tip->setWordWrap(true);
     tip->setStyleSheet("color:#64748b");
@@ -114,13 +117,13 @@ Helios16Panel::Helios16Panel(QWidget* parent) : QWidget(parent) {
 }
 
 void Helios16Panel::bindPorts() {
-    const bool msop=msop_.bind(QHostAddress::AnyIPv4,6699,
+    const bool msop=msop_.bind(QHostAddress::AnyIPv4,msopPort_,
                               QUdpSocket::DontShareAddress);
-    const bool difop=difop_.bind(QHostAddress::AnyIPv4,7788,
+    const bool difop=difop_.bind(QHostAddress::AnyIPv4,difopPort_,
                                 QUdpSocket::DontShareAddress);
-    status_->setText(QString("MSOP 6699: %1 ｜ DIFOP 7788: %2")
-        .arg(msop ? "监听中" : msop_.errorString())
-        .arg(difop ? "监听中" : difop_.errorString()));
+    status_->setText(QString("MSOP %1: %2 ｜ DIFOP %3: %4")
+        .arg(msopPort_).arg(msop ? "监听中" : msop_.errorString())
+        .arg(difopPort_).arg(difop ? "监听中" : difop_.errorString()));
 }
 
 void Helios16Panel::receiveDifop() {
@@ -128,7 +131,9 @@ void Helios16Panel::receiveDifop() {
         const qint64 len=difop_.pendingDatagramSize();
         if (len<0 || len>65535) break;
         QByteArray bytes(static_cast<qsizetype>(len),char(0));
-        const qint64 received=difop_.readDatagram(bytes.data(),bytes.size());
+        QHostAddress sender;
+        const qint64 received=difop_.readDatagram(bytes.data(),bytes.size(),&sender);
+        if (!sourceFilter_.isNull() && sender != sourceFilter_) continue;
         helios16::DeviceInfo next;
         if (received==static_cast<qint64>(helios16::kPacketSize) &&
             helios16::parseDifop(
@@ -162,7 +167,9 @@ void Helios16Panel::receiveMsop() {
         const qint64 len=msop_.pendingDatagramSize();
         if (len<0 || len>65535) break;
         QByteArray bytes(static_cast<qsizetype>(len),char(0));
-        const qint64 received=msop_.readDatagram(bytes.data(),bytes.size());
+        QHostAddress sender;
+        const qint64 received=msop_.readDatagram(bytes.data(),bytes.size(),&sender);
+        if (!sourceFilter_.isNull() && sender != sourceFilter_) continue;
         helios16::MsopPacket packet;
         if (received!=static_cast<qint64>(helios16::kPacketSize) ||
             !helios16::parseMsop(
