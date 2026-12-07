@@ -1,6 +1,6 @@
 #pragma once
 
-#include <QMainWindow>
+#include <QWidget>
 #include <QPointF>
 #include <QVector>
 #include <QUdpSocket>
@@ -20,7 +20,7 @@ private:
     QVector<QPointF> points_;
 };
 
-class FairyMonitorWindow final : public QMainWindow {
+class FairyMonitorWindow final : public QWidget {
     Q_OBJECT
 public:
     explicit FairyMonitorWindow(QWidget* parent = nullptr,
