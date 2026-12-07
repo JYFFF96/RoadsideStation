@@ -6,6 +6,8 @@
 #include <QTimer>
 #include <QVector>
 #include <QLabel>
+#include <QHostAddress>
+#include <QString>
 #include <QPointF>
 
 class Helios16CloudView final : public QWidget {
@@ -29,7 +31,9 @@ private:
 class Helios16Panel final : public QWidget {
     Q_OBJECT
 public:
-    explicit Helios16Panel(QWidget* parent = nullptr);
+    explicit Helios16Panel(QWidget* parent = nullptr,
+                           quint16 msopPort = 6699, quint16 difopPort = 7788,
+                           const QString& sourceIp = QString());
 private:
     void bindPorts();
     void receiveMsop();
@@ -37,6 +41,9 @@ private:
     void refreshDisplay();
     void receiveSample(const helios16::Sample& sample);
 
+    quint16 msopPort_ = 6699;
+    quint16 difopPort_ = 7788;
+    QHostAddress sourceFilter_;
     QUdpSocket msop_;
     QUdpSocket difop_;
     QTimer renderTimer_;
