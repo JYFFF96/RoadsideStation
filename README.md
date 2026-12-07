@@ -192,3 +192,35 @@ ctest --test-dir build -R camera_address --output-on-failure
 卡片上方仍显示摄像机名称。每路摄像头仍自动连接 RTSP 并自动启动 YOLOv8，断流时自动重连；绿框及速度标注功能保持不变。故障提示不再占用视频下方空间，可将鼠标悬停在视频画面查看 Tooltip。
 
 打开 Qt Creator 后拉取最新 main 分支并重新构建。此处代码已提交，真实 Ubuntu / 摄像机环境需本机验证。
+
+
+## Helios 16 激光雷达（协议 V1.1）
+
+已新增 `LiDARPerception/include/Helios16Protocol.h`、`LiDARPerception/src/Helios16Panel.cpp`，在 **设备管理 → 激光雷达** 页面查看实时点云（鼠标左键拖动旋转、滚轮缩放）。
+
+协议依据：《20231106_Helios16_CN V1.1》§2.5.1、§2.5.3、§4.4、附录 C.15/C.16、E。
+
+| 参数 | Helios 16 |
+|---|---|
+| 设备出厂 IP | 192.168.1.200 |
+| 接收端出厂 IP | 192.168.1.102 |
+| MSOP UDP | 6699 |
+| DIFOP UDP | 7788 |
+| UDP 载荷 | 1248 bytes |
+| MSOP | 42B 头 + 12×100B Block + 6B 尾 |
+| LiDAR Type / Model | 0x06 / 0x03 |
+| Block | 0xffee + 0.01° 方位角 + 32×3B 通道 |
+| 距离分辨率 | 0.0025 m |
+| DIFOP 垂直角 | Offset 468，共 16×3B |
+| DIFOP 水平偏角 | Offset 564，共 16×3B |
+| 回波模式 | 0x00 双回波；0x04 最强；0x05 最后；0x06 最近 |
+
+默认采用最强回波模式。收到 DIFOP 后根据实际回波模式分别解析两组16通道。单回波时插值第二组的水平角；双回波模式按两个回波解析。当前最后一组插值采用上一组方位角差外推，属于近似处理；准确逐点时间与运动畸变校正尚待后续开发。
+
+支持从 DIFOP 校准角计算 XYZ；设备未发 DIFOP 时临时使用标称 +15°、+13°、...、-15° 作为**诊断预览**。按手册 §2.5.1 的坐标投影公式实现，但手册未给出光心偏移半径 R 数值，目前默认 R=0，不能视作最终出厂精度 XYZ；后续需结合厂商参数、真实 PCAP 和设备标定验证。
+
+此阶段 Qt 点云窗口为 QPainter XYZ 交互式透视投影预览，不是 PCL/OpenGL 的高性能三维渲染器；最大显示约3.5万点以控制 UI 开销。尚未实现点云数据录制、基于逐点发射时间去畸变、车辆/行人3D检测、跟踪与 RSM。Fairy 48 协议解析仍保留在原文件，不与 Helios16 混用。
+
+**网络连接前请注意：** Ubuntu 网卡必须与激光雷达同网段，并且必须确保雷达 DIFOP/MSOP 的目的 IP 与本机实际地址匹配；默认监听端口 6699/7788。不要同时启动其他占用相同 UDP 端口的雷达软件。
+
+编译/测试：Qt Creator 打开 `CMakeLists.txt`，使用 Qt 6 GCC Kit 重新构建。测试目标名 `helios16_protocol`；GitHub Actions 会在 Ubuntu 22.04 自动编译并执行 CTest。
