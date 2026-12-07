@@ -15,6 +15,8 @@ add_executable(RoadsideStation
     App/RoadsideMainWindow.cpp
     App/RoadsideMainWindow.h
     App/CameraAddress.h
+    App/LidarDeviceDialog.h
+    App/LidarInventory.h
     LiDARPerception/src/FairyMonitorWindow.cpp
     LiDARPerception/include/FairyMonitorWindow.h
     LiDARPerception/include/FairyProtocol.h
@@ -38,6 +40,11 @@ if(BUILD_TESTING)
     add_executable(test_helios16_protocol LiDARPerception/tests/test_helios16_protocol.cpp)
     target_include_directories(test_helios16_protocol PRIVATE LiDARPerception/include)
     add_test(NAME helios16_protocol COMMAND test_helios16_protocol)
+
+    add_executable(test_lidar_inventory App/tests/test_lidar_inventory.cpp)
+    target_include_directories(test_lidar_inventory PRIVATE App)
+    target_link_libraries(test_lidar_inventory PRIVATE Qt6::Core)
+    add_test(NAME lidar_inventory COMMAND test_lidar_inventory)
 
     add_executable(test_camera_address App/tests/test_camera_address.cpp)
     target_include_directories(test_camera_address PRIVATE App)
