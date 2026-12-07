@@ -548,3 +548,62 @@ void RoadsideMainWindow::resizeEvent(QResizeEvent* event) {
     if (cameraScroll_ && activeCategory_ == 0 && activePrimary_ == 0)
         rebuildCameraTiles();
 }
+
+void RoadsideMainWindow::addLidar() {
+    if (!LidarInventory::canAddLidar(devices_)) {
+        QMessageBox::information(this, "设备数量限制",
+                                 "最多只能添加一台激光雷达。请先在设备列表中修改或删除已有设备。");
+        return;
+    }
+    LidarDeviceDialog dialog(this);
+    if (dialog.exec() != QDialog::Accepted) return;
+    if (!LidarInventory::canAddLidar(devices_)) return;
+    QJsonObject device = dialog.deviceObject();
+    device["id"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    devices_.append(device);
+    saveDevices();
+    refreshDeviceTable();
+    refreshLidarPage();
+    changePrimary(0);
+    changeCategory(1);
+}
+
+void RoadsideMainWindow::refreshLidarPage() {
+    if (!lidarContentLayout_ || !lidarAddButton_ || !lidarSummary_) return;
+    // Destroy the previous UDP receiver before binding the new model/ports.
+    while (QLayoutItem* item = lidarContentLayout_->takeAt(0)) {
+        if (QWidget* widget = item->widget()) delete widget;
+        delete item;
+    }
+    lidarViewer_ = nullptr;
+    const int index = LidarInventory::firstLidarIndex(devices_);
+    lidarAddButton_->setEnabled(index < 0);
+    if (index < 0) {
+        lidarSummary_->setText("尚未添加激光雷达（最多添加 1 台）。");
+        auto* empty = new QLabel("请点击右上角「添加激光雷达」，选择 Helios 16 或 Fairy 48。", lidarPage_);
+        empty->setAlignment(Qt::AlignCenter);
+        empty->setStyleSheet("color:#64748b;font-size:15px;background:white;border:1px solid #e2e8f0;border-radius:8px;");
+        lidarViewer_ = empty;
+    } else {
+        const QJsonObject info = devices_.at(index).toObject();
+        const QString model = info.value("model").toString();
+        const QString label = model == "Helios16" ? "Helios 16（16线）" :
+                              model == "Fairy48" ? "Fairy 48（48线）" : "未知型号";
+        const auto msop = static_cast<quint16>(info.value("msop_port").toInt(6699));
+        const auto difop = static_cast<quint16>(info.value("difop_port").toInt(7788));
+        const QString source = info.value("address").toString();
+        lidarSummary_->setText(QString("%1 | %2 | IP %3 | MSOP %4 | DIFOP %5 | 安装高度 %6 m（最多1台，可在设备列表中修改/删除）")
+            .arg(info.value("name").toString()).arg(label).arg(source)
+            .arg(msop).arg(difop).arg(info.value("height_m").toDouble(5.0)));
+        if (model == "Helios16")
+            lidarViewer_ = new Helios16Panel(lidarPage_, msop, difop, source);
+        else if (model == "Fairy48")
+            lidarViewer_ = new FairyMonitorWindow(lidarPage_, msop, difop, source);
+        else {
+            auto* error = new QLabel("型号无效，请在设备列表中修改或删除设备。", lidarPage_);
+            error->setAlignment(Qt::AlignCenter);
+            lidarViewer_ = error;
+        }
+    }
+    lidarContentLayout_->addWidget(lidarViewer_, 1);
+}
