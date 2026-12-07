@@ -2,6 +2,9 @@
 #include "CameraAddress.h"
 #include "CameraWidget.h"
 #include "Helios16Panel.h"
+#include "FairyMonitorWindow.h"
+#include "LidarDeviceDialog.h"
+#include "LidarInventory.h"
 
 #include <QComboBox>
 #include <QDialog>
@@ -18,6 +21,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QMenu>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QSaveFile>
@@ -301,7 +305,25 @@ void RoadsideMainWindow::buildUi() {
     cameraLayout->addWidget(cameraScroll_, 1);
     deviceStack_->addWidget(cameraPage_);
 
-    deviceStack_->addWidget(new Helios16Panel(deviceStack_));
+    // LiDAR is opt-in: do not bind UDP ports before a device has been added.
+    lidarPage_ = new QWidget(deviceStack_);
+    auto* lidarLayout = new QVBoxLayout(lidarPage_);
+    lidarLayout->setContentsMargins(18, 20, 18, 20);
+    auto* lidarHeader = new QHBoxLayout;
+    auto* lidarTitle = new QLabel("激光雷达", lidarPage_);
+    lidarTitle->setProperty("role", "pageTitle");
+    lidarHeader->addWidget(lidarTitle);
+    lidarHeader->addStretch();
+    lidarAddButton_ = actionButton("添加激光雷达", "action", lidarPage_);
+    lidarHeader->addWidget(lidarAddButton_);
+    connect(lidarAddButton_, &QPushButton::clicked, this, &RoadsideMainWindow::addLidar);
+    lidarLayout->addLayout(lidarHeader);
+    lidarSummary_ = new QLabel(lidarPage_);
+    lidarSummary_->setWordWrap(true);
+    lidarLayout->addWidget(lidarSummary_);
+    lidarContentLayout_ = new QVBoxLayout;
+    lidarLayout->addLayout(lidarContentLayout_, 1);
+    deviceStack_->addWidget(lidarPage_);
     deviceStack_->addWidget(makePlaceholder("毫米波雷达", "毫米波雷达管理入口已预留。"));
     deviceStack_->addWidget(makePlaceholder("RSU", "RSU 管理入口已预留，后续接入 MQTT / PC5。"));
 
@@ -316,7 +338,10 @@ void RoadsideMainWindow::buildUi() {
     auto* add = actionButton("添加新设备", "action", listPage_);
     auto* edit = actionButton("修改设备", "warning", listPage_);
     auto* remove = actionButton("删除设备", "danger", listPage_);
-    connect(add, &QPushButton::clicked, this, &RoadsideMainWindow::addCamera);
+    auto* addMenu = new QMenu(add);
+    addMenu->addAction("摄像机", this, &RoadsideMainWindow::addCamera);
+    addMenu->addAction("激光雷达", this, &RoadsideMainWindow::addLidar);
+    add->setMenu(addMenu);
     connect(edit, &QPushButton::clicked, this, &RoadsideMainWindow::editSelectedDevice);
     connect(remove, &QPushButton::clicked, this, &RoadsideMainWindow::removeSelectedDevice);
     listHeader->addWidget(add);
@@ -348,6 +373,7 @@ void RoadsideMainWindow::buildUi() {
     row->addWidget(mainStack_, 1);
     setCentralWidget(root);
     refreshDeviceTable();
+    refreshLidarPage();
 }
 
 void RoadsideMainWindow::changePrimary(int index) {
@@ -365,6 +391,7 @@ void RoadsideMainWindow::changeCategory(int index) {
     deviceStack_->setCurrentIndex(index);
     if (index == 4) refreshDeviceTable();
     if (index == 0) rebuildCameraTiles();
+    if (index == 1 && lidarAddButton_) lidarAddButton_->setEnabled(LidarInventory::canAddLidar(devices_));
 }
 
 int RoadsideMainWindow::selectedDeviceIndex() const {
@@ -388,12 +415,21 @@ void RoadsideMainWindow::refreshDeviceTable() {
             url.setPassword(QString());
             safeAddress = url.toString(QUrl::FullyEncoded);
         }
+        const bool lidar = LidarInventory::isLidar(item);
+        const QString model = item.value("model").toString();
+        const QString modelLabel = model == "Helios16" ? "Helios 16" :
+                                   model == "Fairy48" ? "Fairy 48" : model;
         const QStringList columns = {
             item.value("type").toString("摄像机"), item.value("name").toString(),
-            safeAddress, QString::number(item.value("port").toInt(554)),
-            item.value("username").toString(), "******",
-            item.value("vendor").toString(), item.value("latitude").toString() + ", " +
-            item.value("longitude").toString()
+            safeAddress,
+            QString::number(lidar ? item.value("msop_port").toInt(6699) :
+                                   item.value("port").toInt(554)),
+            lidar ? "-" : item.value("username").toString(),
+            lidar ? "-" : "******",
+            lidar ? modelLabel + QString(" / DIFOP %1").arg(item.value("difop_port").toInt(7788))
+                  : item.value("vendor").toString(),
+            lidar ? QString("高度 %1 m").arg(item.value("height_m").toDouble(5.0))
+                  : item.value("latitude").toString() + ", " + item.value("longitude").toString()
         };
         for (int col = 0; col < columns.size(); ++col) {
             auto* cell = new QTableWidgetItem(columns[col]);
@@ -408,7 +444,7 @@ void RoadsideMainWindow::rebuildCameraTiles() {
     if (!cameraGrid_ || !cameraScroll_) return;
     const int width = cameraScroll_->viewport()->width();
     const int desiredColumns = width >= 1250 ? 3 : (width >= 730 ? 2 : 1);
-    const int count = devices_.size();
+    const int count = LidarInventory::cameraCount(devices_);
     if (gridColumns_ == desiredColumns && tiles_.size() == count) return;
     gridColumns_ = desiredColumns;
 
@@ -419,6 +455,7 @@ void RoadsideMainWindow::rebuildCameraTiles() {
         tiles_.clear();
         for (const auto& device : devices_) {
             const QJsonObject info = device.toObject();
+            if (LidarInventory::isLidar(info)) continue;
             const QStringList urls = CameraAddress::fromDevice(info);
             auto* tile = new CameraWidget(urls, cameraScroll_->widget());
             tile->setObjectName(info.value("id").toString());
@@ -458,18 +495,30 @@ void RoadsideMainWindow::editSelectedDevice() {
         return;
     }
     const QJsonObject current = devices_[index].toObject();
-    CameraDialog dialog(this, current);
-    if (dialog.exec() != QDialog::Accepted) return;
-    QJsonObject edited = dialog.deviceObject();
+    QJsonObject edited;
+    const bool isLidar = LidarInventory::isLidar(current);
+    if (isLidar) {
+        LidarDeviceDialog dialog(this, current);
+        if (dialog.exec() != QDialog::Accepted) return;
+        edited = dialog.deviceObject();
+    } else {
+        CameraDialog dialog(this, current);
+        if (dialog.exec() != QDialog::Accepted) return;
+        edited = dialog.deviceObject();
+    }
     edited["id"] = current.value("id").toString();
     devices_[index] = edited;
     saveDevices();
     refreshDeviceTable();
-    // Recreate the affected preview because RTSP URL may have changed.
-    for (auto* tile : tiles_) tile->deleteLater();
-    tiles_.clear();
-    gridColumns_ = 0;
-    rebuildCameraTiles();
+    if (isLidar) {
+        refreshLidarPage();
+    } else {
+        // Recreate camera previews only when their RTSP source has changed.
+        for (auto* tile : tiles_) tile->deleteLater();
+        tiles_.clear();
+        gridColumns_ = 0;
+        if (activeCategory_ == 0) rebuildCameraTiles();
+    }
 }
 
 void RoadsideMainWindow::removeSelectedDevice() {
@@ -480,13 +529,18 @@ void RoadsideMainWindow::removeSelectedDevice() {
     }
     if (QMessageBox::question(this, "删除设备", "确定删除当前选中的设备吗？") != QMessageBox::Yes)
         return;
+    const bool lidar = LidarInventory::isLidar(devices_.at(index).toObject());
     devices_.removeAt(index);
     saveDevices();
     refreshDeviceTable();
-    for (auto* tile : tiles_) tile->deleteLater();
-    tiles_.clear();
-    gridColumns_ = 0;
-    rebuildCameraTiles();
+    if (lidar) {
+        refreshLidarPage();
+    } else {
+        for (auto* tile : tiles_) tile->deleteLater();
+        tiles_.clear();
+        gridColumns_ = 0;
+        if (activeCategory_ == 0) rebuildCameraTiles();
+    }
 }
 
 void RoadsideMainWindow::resizeEvent(QResizeEvent* event) {
