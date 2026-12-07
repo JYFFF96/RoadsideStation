@@ -12,6 +12,9 @@ set_source_files_properties(Camera/python/inference_server.py PROPERTIES HEADER_
 
 add_executable(RoadsideStation
     LiDARPerception/src/main.cpp
+    App/RoadsideMainWindow.cpp
+    App/RoadsideMainWindow.h
+    App/CameraAddress.h
     LiDARPerception/src/FairyMonitorWindow.cpp
     LiDARPerception/include/FairyMonitorWindow.h
     LiDARPerception/include/FairyProtocol.h
@@ -20,7 +23,7 @@ add_executable(RoadsideStation
     Camera/include/CameraWidget.h
 )
 target_compile_definitions(RoadsideStation PRIVATE ROADSIDESTATION_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
-target_include_directories(RoadsideStation PRIVATE LiDARPerception/include Camera/include ${OpenCV_INCLUDE_DIRS})
+target_include_directories(RoadsideStation PRIVATE LiDARPerception/include Camera/include App ${OpenCV_INCLUDE_DIRS})
 target_link_libraries(RoadsideStation PRIVATE Qt6::Widgets Qt6::Network ${OpenCV_LIBS})
 
 include(CTest)
