@@ -224,3 +224,18 @@ ctest --test-dir build -R camera_address --output-on-failure
 **网络连接前请注意：** Ubuntu 网卡必须与激光雷达同网段，并且必须确保雷达 DIFOP/MSOP 的目的 IP 与本机实际地址匹配；默认监听端口 6699/7788。不要同时启动其他占用相同 UDP 端口的雷达软件。
 
 编译/测试：Qt Creator 打开 `CMakeLists.txt`，使用 Qt 6 GCC Kit 重新构建。测试目标名 `helios16_protocol`；GitHub Actions 会在 Ubuntu 22.04 自动编译并执行 CTest。
+
+
+## 激光雷达设备管理：最多一台（Helios 16 / Fairy 48）
+
+在 **设备管理 → 激光雷达** 页面点击「添加激光雷达」，填写设备名称、型号、设备 IPv4、MSOP/DIFOP UDP 端口及安装高度。支持：
+- RoboSense Helios 16（16线）：真正的16通道 MSOP/DIFOP + XYZ 透视点云预览；
+- RoboSense Fairy 48（48线）：现有 Fairy 协议接收 + 未经三维校准的二维极坐标预览。
+
+该程序同一时间**最多添加1台激光雷达**：添加后按钮禁用；可到「设备管理 → 设备列表」修改或删除已有雷达，再新增。数据与摄像机共用本机用户目录 `devices.json`；不影响多路摄像机栅格。设备列表顶部「添加新设备」菜单提供摄像机 / 激光雷达两个入口。
+
+未添加雷达时不会打开激光雷达 UDP 端口。只有选中型号的接收器启动并监听用户填写的端口，依据设备源 IP 过滤；删除或修改会先销毁旧的接收器、释放端口。**设备 IP 是 UDP 源地址过滤条件；不能替代在雷达本机设置目的主机 IP。**
+
+Qt Creator：拉取最新 main、重新构建并运行。自动构建还包括 `lidar_inventory` 单元测试（一个雷达限制以及摄像机数量隔离）。
+
+注意：当前 Fairy 48 尚无准确 XYZ 标定和完整三维显示；本次只实现可切换的设备入口，后续才会开发完整 Fairy 48 点云解码/三维渲染。
