@@ -430,8 +430,9 @@ void RoadsideMainWindow::rebuildCameraTiles() {
         tiles_[i]->show();
         cameraGrid_->addWidget(tiles_[i], i / desiredColumns, i % desiredColumns);
     }
-    for (int col = 0; col < desiredColumns; ++col)
-        cameraGrid_->setColumnStretch(col, 1);
+    // Reset stale stretch from a prior wider layout.
+    for (int col = 0; col < 4; ++col)
+        cameraGrid_->setColumnStretch(col, col < desiredColumns ? 1 : 0);
     cameraGrid_->setRowStretch((tiles_.size() + desiredColumns - 1) / desiredColumns, 1);
     cameraTitle_->setText(QString("摄像机  (%1)").arg(tiles_.size()));
 }
