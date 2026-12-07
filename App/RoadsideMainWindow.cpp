@@ -457,7 +457,7 @@ void RoadsideMainWindow::editSelectedDevice() {
     const QJsonObject current = devices_[index].toObject();
     CameraDialog dialog(this, current);
     if (dialog.exec() != QDialog::Accepted) return;
-    QJsonObject edited = dialog.result();
+    QJsonObject edited = dialog.deviceObject();
     edited["id"] = current.value("id").toString();
     devices_[index] = edited;
     saveDevices();
