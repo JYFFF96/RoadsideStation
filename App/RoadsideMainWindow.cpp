@@ -51,7 +51,7 @@ QScrollArea { border: 1px solid #e2e8f0; border-radius: 9px; background: white; 
 QTableWidget { border: 1px solid #e2e8f0; background: white; gridline-color: #ecf0f5; alternate-background-color: #e9fbf6; }
 QHeaderView::section { background: #eef2f7; color: #213044; border: none; border-right: 1px solid #dde4ec; padding: 10px; font-weight: bold; }
 QLineEdit, QSpinBox, QComboBox { padding: 8px; border: 1px solid #dbe2ea; border-radius: 6px; background: white; min-height: 22px; }
-)");
+)";
 
 void refreshButtonStyle(QPushButton* button, bool active) {
     button->setProperty("active", active ? "true" : "false");
