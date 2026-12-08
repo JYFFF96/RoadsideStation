@@ -108,6 +108,13 @@ void PointOverview::mouseMoveEvent(QMouseEvent* event) {
         setCursor(Qt::OpenHandCursor);
 }
 
+void PointOverview::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton) {
+        setCursor(Qt::OpenHandCursor);
+        event->accept();
+    }
+}
+
 void PointOverview::wheelEvent(QWheelEvent* event) {
     const float factor = event->angleDelta().y() > 0 ? 1.15f : 1.0f / 1.15f;
     zoom_ = std::clamp(zoom_ * factor, 0.15f, 12.0f);
