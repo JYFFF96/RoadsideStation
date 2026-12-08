@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Helios16Protocol.h"
+#include "PointCloudView.h"
 #include <QWidget>
 #include <QUdpSocket>
 #include <QTimer>
@@ -9,24 +10,6 @@
 #include <QHostAddress>
 #include <QString>
 #include <QPointF>
-
-class Helios16CloudView final : public QWidget {
-public:
-    explicit Helios16CloudView(QWidget* parent = nullptr);
-    void setCloud(const std::vector<helios16::PointXYZI>& points);
-protected:
-    void paintEvent(QPaintEvent*) override;
-    void mousePressEvent(QMouseEvent*) override;
-    void mouseMoveEvent(QMouseEvent*) override;
-    void wheelEvent(QWheelEvent*) override;
-private:
-    struct Vertex { float x, y, z, intensity; };
-    QVector<Vertex> points_;
-    QPoint lastMouse_;
-    float yawDegrees_ = -42.f;
-    float tiltDegrees_ = 24.f;
-    float zoom_ = 1.0f;
-};
 
 class Helios16Panel final : public QWidget {
     Q_OBJECT
@@ -47,7 +30,7 @@ private:
     QUdpSocket msop_;
     QUdpSocket difop_;
     QTimer renderTimer_;
-    Helios16CloudView* view_ = nullptr;
+    PointCloudView* view_ = nullptr;
     QLabel* status_ = nullptr;
     QLabel* calibration_ = nullptr;
     std::vector<helios16::PointXYZI> assembling_;
