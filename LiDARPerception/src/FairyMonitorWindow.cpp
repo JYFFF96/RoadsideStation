@@ -8,6 +8,10 @@
 #include <QMessageBox>
 #include <QPainter>
 #include <QPaintEvent>
+#include <QMouseEvent>
+#include <QWheelEvent>
+#include <QPainterPath>
+#include <cmath>
 #include <QPen>
 #include <QVBoxLayout>
 #include <QtMath>
@@ -18,8 +22,9 @@
 #include <utility>
 
 PointOverview::PointOverview(QWidget* parent) : QWidget(parent) {
-    setMinimumSize(640, 460);
-    setAutoFillBackground(true);
+    setMinimumSize(480, 350);
+    setMouseTracking(true);
+    setCursor(Qt::OpenHandCursor);
 }
 
 void PointOverview::setPoints(QVector<QPointF> points) {
@@ -31,26 +36,91 @@ void PointOverview::paintEvent(QPaintEvent*) {
     QPainter p(this);
     p.fillRect(rect(), QColor("#101923"));
     p.setRenderHint(QPainter::Antialiasing, false);
-    const QPointF center(width() * 0.5, height() * 0.5);
-    const double scale = std::min(width(), height()) * 0.46 / 150.0;
-    p.setPen(QPen(QColor("#334455"), 1));
-    for (int r = 25; r <= 150; r += 25)
-        p.drawEllipse(center, r * scale, r * scale);
-    p.drawLine(QPointF(0, center.y()), QPointF(width(), center.y()));
-    p.drawLine(QPointF(center.x(), 0), QPointF(center.x(), height()));
+
+    // Orbit camera for a planar, uncalibrated XY sample preview. All source
+    // points remain z=0: rotation changes the VIEW, not the point geometry.
+    const double yaw = qDegreesToRadians(static_cast<double>(yawDegrees_));
+    const double tilt = qDegreesToRadians(static_cast<double>(tiltDegrees_));
+    const double cy = std::cos(yaw), sy = std::sin(yaw);
+    const double ct = std::cos(tilt), st = std::sin(tilt);
+    const double scale = std::min(width(), height()) * 0.42 / 150.0 * zoom_;
+    const QPointF center(width() * 0.5, height() * 0.52);
+    auto project = [&](double x, double y, double z = 0.0) -> QPointF {
+        const double rx = x * cy - y * sy;
+        const double ry = x * sy + y * cy;
+        return QPointF(center.x() + rx * scale,
+                       center.y() - (ry * st + z * ct) * scale);
+    };
+
+    p.setPen(QPen(QColor("#344657"), 1));
+    constexpr int circleSegments = 120;
+    for (int radius = 25; radius <= 150; radius += 25) {
+        QPainterPath ring;
+        for (int i = 0; i <= circleSegments; ++i) {
+            const double angle = i * 2.0 * 3.14159265358979323846 / circleSegments;
+            const QPointF pt = project(radius * std::cos(angle),
+                                       radius * std::sin(angle));
+            if (i == 0) ring.moveTo(pt);
+            else ring.lineTo(pt);
+        }
+        p.drawPath(ring);
+    }
+    p.setPen(QPen(QColor("#455a70"), 1));
+    p.drawLine(project(-150, 0), project(150, 0));
+    p.drawLine(project(0, -150), project(0, 150));
+
     p.setPen(QPen(QColor("#5bd8ad"), 2));
     for (const auto& xy : points_) {
-        const auto px = QPointF(center.x() + xy.x() * scale,
-                                center.y() - xy.y() * scale);
+        const QPointF px = project(xy.x(), xy.y());
         if (rect().contains(px.toPoint())) p.drawPoint(px);
     }
     p.setPen(QColor("#bcd0dc"));
-    p.drawText(12, 22, "Fairy 48TX | raw polar XY preview (UNCALIBRATED)");
-    p.drawText(12, height() - 12, "Block azimuth only; not a calibrated 3D point cloud");
-    // Fairy48 is currently an uncalibrated 2D XY top-down projection.
-    // Z is represented by a dot-in-circle (out of the display), not fake 3D.
-    PointCloudAxisHud::draw(p, rect(), QPointF(1.0, 0.0),
-                            QPointF(0.0, -1.0), QPointF(0.0, 0.0), true);
+    p.drawText(12, 22, "Fairy 48TX | XY preview (UNCALIBRATED)");
+    p.drawText(12, 42, "左键拖动旋转 | 滚轮缩放 | 双击恢复视角");
+    p.drawText(12, height() - 12,
+               "XY 平面预览；尚未应用垂直角/水平角校准，非真实三维点云");
+
+    // Bottom-left axes share exactly the same camera projection as the grid.
+    // Project unit world basis vectors instead of inventing Z measurements.
+    PointCloudAxisHud::draw(p, rect(),
+        QPointF(cy, -sy * st), QPointF(-sy, -cy * st),
+        QPointF(0.0, -ct));
+}
+
+void PointOverview::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton) {
+        lastMousePos_ = event->pos();
+        setCursor(Qt::ClosedHandCursor);
+        event->accept();
+    }
+}
+
+void PointOverview::mouseMoveEvent(QMouseEvent* event) {
+    if (event->buttons() & Qt::LeftButton) {
+        const QPoint delta = event->pos() - lastMousePos_;
+        yawDegrees_ += delta.x() * 0.6f;
+        tiltDegrees_ = std::clamp(tiltDegrees_ + delta.y() * 0.4f, 10.0f, 85.0f);
+        update();
+        event->accept();
+    }
+    lastMousePos_ = event->pos();
+    if (!(event->buttons() & Qt::LeftButton))
+        setCursor(Qt::OpenHandCursor);
+}
+
+void PointOverview::wheelEvent(QWheelEvent* event) {
+    const float factor = event->angleDelta().y() > 0 ? 1.15f : 1.0f / 1.15f;
+    zoom_ = std::clamp(zoom_ * factor, 0.15f, 12.0f);
+    update();
+    event->accept();
+}
+
+void PointOverview::mouseDoubleClickEvent(QMouseEvent* event) {
+    yawDegrees_ = -35.0f;
+    tiltDegrees_ = 55.0f;
+    zoom_ = 1.0f;
+    update();
+    event->accept();
 }
 
 FairyMonitorWindow::FairyMonitorWindow(QWidget* parent, quint16 msopPort,
