@@ -17,6 +17,8 @@ add_executable(RoadsideStation
     App/CameraAddress.h
     App/LidarDeviceDialog.h
     App/MmWaveDeviceDialog.h
+    App/MmWaveOverviewWidget.h
+    App/MmWaveOverviewWidget.cpp
     App/LidarInventory.h
     LiDARPerception/src/FairyMonitorWindow.cpp
     LiDARPerception/include/FairyMonitorWindow.h
