@@ -6,7 +6,6 @@
 #include <QUdpSocket>
 #include <QLabel>
 #include <QTimer>
-#include <QWidget>
 #include <QHostAddress>
 #include <QString>
 
@@ -16,8 +15,16 @@ public:
     void setPoints(QVector<QPointF> points);
 protected:
     void paintEvent(QPaintEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void wheelEvent(QWheelEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
 private:
     QVector<QPointF> points_;
+    QPoint lastMousePos_;
+    float yawDegrees_ = -35.0f;
+    float tiltDegrees_ = 55.0f;
+    float zoom_ = 1.0f;
 };
 
 class FairyMonitorWindow final : public QWidget {
