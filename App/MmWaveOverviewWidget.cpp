@@ -6,6 +6,9 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPainter>
+#include <QPainterPath>
+#include <QPolygonF>
+#include <QStringList>
 #include <QPaintEvent>
 #include <QPen>
 #include <QSpinBox>
