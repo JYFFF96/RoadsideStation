@@ -53,6 +53,7 @@ private:
     QWidget* lidarPage_ = nullptr;
     QWidget* mmWavePage_ = nullptr;
     QLabel* mmWaveSummary_ = nullptr;
+    QPushButton* mmWaveAddButton_ = nullptr;
     QVBoxLayout* mmWaveContentLayout_ = nullptr;
     QWidget* lidarViewer_ = nullptr;
     QVBoxLayout* lidarContentLayout_ = nullptr;
