@@ -108,7 +108,9 @@ void PointCloudView::mouseMoveEvent(QMouseEvent* e) {
     if (e->buttons() & Qt::LeftButton) {
         const QPoint delta = e->pos() - previousMouse_;
         yawDegrees_ += delta.x() * 0.6f;
-        tiltDegrees_ = std::clamp(tiltDegrees_ + delta.y() * 0.4f, 10.0f, 85.0f);
+        // Allow the camera to cross the XY horizon to view the cloud from below.
+        // Keep 5 degrees away from a straight vertical end-on singularity.
+        tiltDegrees_ = std::clamp(tiltDegrees_ + delta.y() * 0.4f, -85.0f, 85.0f);
         update();
         e->accept();
     }
