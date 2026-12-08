@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QWidget>
+#include "PointCloudView.h"
 #include <QPointF>
 #include <QVector>
 #include <QUdpSocket>
@@ -8,25 +9,6 @@
 #include <QTimer>
 #include <QHostAddress>
 #include <QString>
-
-class PointOverview final : public QWidget {
-public:
-    explicit PointOverview(QWidget* parent = nullptr);
-    void setPoints(QVector<QPointF> points);
-protected:
-    void paintEvent(QPaintEvent* event) override;
-    void mousePressEvent(QMouseEvent* event) override;
-    void mouseMoveEvent(QMouseEvent* event) override;
-    void mouseReleaseEvent(QMouseEvent* event) override;
-    void wheelEvent(QWheelEvent* event) override;
-    void mouseDoubleClickEvent(QMouseEvent* event) override;
-private:
-    QVector<QPointF> points_;
-    QPoint lastMousePos_;
-    float yawDegrees_ = -35.0f;
-    float tiltDegrees_ = 55.0f;
-    float zoom_ = 1.0f;
-};
 
 class FairyMonitorWindow final : public QWidget {
     Q_OBJECT
@@ -44,7 +26,7 @@ private:
     QLabel* stateLabel_ = nullptr;
     QLabel* statsLabel_ = nullptr;
     QLabel* noteLabel_ = nullptr;
-    PointOverview* overview_ = nullptr;
+    PointCloudView* overview_ = nullptr;
     QTimer statsTimer_;
     quint64 validMsop_ = 0;
     quint64 invalidMsop_ = 0;
