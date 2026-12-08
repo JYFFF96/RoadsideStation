@@ -336,9 +336,9 @@ void RoadsideMainWindow::buildUi() {
     mmWaveTitle->setProperty("role", "pageTitle");
     mmWaveHeader->addWidget(mmWaveTitle);
     mmWaveHeader->addStretch();
-    auto* addMmWaveButton = actionButton("添加毫米波雷达", "action", mmWavePage_);
-    connect(addMmWaveButton, &QPushButton::clicked, this, &RoadsideMainWindow::addMmWave);
-    mmWaveHeader->addWidget(addMmWaveButton);
+    mmWaveAddButton_ = actionButton("添加毫米波雷达", "action", mmWavePage_);
+    connect(mmWaveAddButton_, &QPushButton::clicked, this, &RoadsideMainWindow::addMmWave);
+    mmWaveHeader->addWidget(mmWaveAddButton_);
     mmWaveLayout->addLayout(mmWaveHeader);
     mmWaveSummary_ = new QLabel(mmWavePage_);
     mmWaveSummary_->setWordWrap(true);
@@ -534,6 +534,11 @@ void RoadsideMainWindow::editSelectedDevice() {
         MmWaveDeviceDialog dialog(this, current);
         if (dialog.exec() != QDialog::Accepted) return;
         edited = dialog.deviceObject();
+        if (LidarInventory::mmWaveHasBusIdConflict(devices_, edited, current.value("id").toString())) {
+            QMessageBox::warning(this, "Sensor ID 冲突",
+                "同一个 CAN 接口上的另一台 MR76 已使用此 Sensor ID。");
+            return;
+        }
     } else if (isLidar) {
         LidarDeviceDialog dialog(this, current);
         if (dialog.exec() != QDialog::Accepted) return;
@@ -651,9 +656,19 @@ void RoadsideMainWindow::refreshLidarPage() {
 }
 
 void RoadsideMainWindow::addMmWave() {
+    if (!LidarInventory::canAddMmWave(devices_)) {
+        QMessageBox::information(this, "设备数量限制",
+            "最多添加 2 台 MR76 毫米波雷达。请在设备列表中修改或删除已有雷达。");
+        return;
+    }
     MmWaveDeviceDialog dialog(this);
     if (dialog.exec() != QDialog::Accepted) return;
     QJsonObject device = dialog.deviceObject();
+    if (LidarInventory::mmWaveHasBusIdConflict(devices_, device)) {
+        QMessageBox::warning(this, "Sensor ID 冲突",
+            "同一个 CAN 接口上的两台 MR76 不能使用相同 Sensor ID。请修改后重试。");
+        return;
+    }
     device["id"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
     devices_.append(device);
     saveDevices();
@@ -671,7 +686,8 @@ void RoadsideMainWindow::refreshMmWavePage() {
     }
 
     const int count = LidarInventory::mmWaveCount(devices_);
-    mmWaveSummary_->setText(QString("已添加 MR76 毫米波雷达：%1 台 | 接口：CAN | 状态：尚未接入 CAN 驱动").arg(count));
+    mmWaveAddButton_->setEnabled(LidarInventory::canAddMmWave(devices_));
+    mmWaveSummary_->setText(QString("MR76 毫米波雷达：%1 / 2 台 | CAN 数据接收尚未接入").arg(count));
 
     auto* container = new QWidget(mmWavePage_);
     auto* panel = new QVBoxLayout(container);
@@ -697,6 +713,30 @@ void RoadsideMainWindow::refreshMmWavePage() {
             panel->addWidget(info);
         }
     }
-    panel->addWidget(new MmWaveOverviewWidget(container), 1);
+    // Two independent radar views avoid mixing local target coordinates before
+    // both devices have been transformed into a shared roadside world frame.
+    if (count == 0) {
+        panel->addWidget(new MmWaveOverviewWidget(container), 1);
+    } else {
+        auto* views = new QHBoxLayout;
+        views->setSpacing(12);
+        for (const auto& entry : devices_) {
+            const QJsonObject device = entry.toObject();
+            if (!LidarInventory::isMmWave(device)) continue;
+            auto* column = new QWidget(container);
+            auto* columnLayout = new QVBoxLayout(column);
+            columnLayout->setContentsMargins(0, 0, 0, 0);
+            auto* heading = new QLabel(
+                QString("%1 | %2 | Sensor ID %3")
+                    .arg(device.value("name").toString(),
+                         device.value("can_interface").toString("can0"))
+                    .arg(device.value("sensor_id").toInt()), column);
+            heading->setStyleSheet("font-size:14px;font-weight:600;color:#24364a;");
+            columnLayout->addWidget(heading);
+            columnLayout->addWidget(new MmWaveOverviewWidget(column), 1);
+            views->addWidget(column, 1);
+        }
+        panel->addLayout(views, 1);
+    }
     mmWaveContentLayout_->addWidget(container, 1);
 }
