@@ -1,20 +1,15 @@
 #include "MmWaveOverviewWidget.h"
 
 #include <QCheckBox>
-#include <QDoubleSpinBox>
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPainter>
-#include <QPainterPath>
 #include <QPolygonF>
 #include <QStringList>
 #include <QPaintEvent>
 #include <QPen>
-#include <QSpinBox>
 #include <QVBoxLayout>
-#include <QWheelEvent>
-#include <QtMath>
 #include <algorithm>
 #include <cmath>
 
@@ -24,26 +19,11 @@ Mr76PlanView::Mr76PlanView(QWidget* parent) : QWidget(parent) {
     setStyleSheet("background:#111d2b; border-radius:8px;");
 }
 
-void Mr76PlanView::setRange(double halfWidthMeters, double forwardMeters) {
-    halfWidthMeters_ = std::clamp(halfWidthMeters, 5.0, 300.0);
-    forwardMeters_ = std::clamp(forwardMeters, 10.0, 300.0);
-    update();
-}
-void Mr76PlanView::setFieldOfView(int degrees) {
-    fovDegrees_ = std::clamp(degrees, 20, 180);
-    update();
-}
 void Mr76PlanView::setShowIds(bool show) { showIds_ = show; update(); }
 void Mr76PlanView::setShowSpeeds(bool show) { showSpeeds_ = show; update(); }
 void Mr76PlanView::setTargets(const QVector<Mr76TargetDisplay>& targets) {
     targets_ = targets;
     update();
-}
-
-void Mr76PlanView::wheelEvent(QWheelEvent* event) {
-    const double factor = event->angleDelta().y() > 0 ? 0.85 : 1.0 / 0.85;
-    setRange(halfWidthMeters_ * factor, forwardMeters_ * factor);
-    event->accept();
 }
 
 void Mr76PlanView::paintEvent(QPaintEvent*) {
@@ -101,28 +81,8 @@ void Mr76PlanView::paintEvent(QPaintEvent*) {
     p.drawText(QRectF(plot.left(), height() - 26, plot.width(), 22), Qt::AlignCenter,
                "横向距离 X（m） · 左 / 右");
 
-    // Visual reference only. The configured FOV here is a viewing guide,
-    // not a claim about the MR76's actual sensor parameters.
-    const double halfAngle = qDegreesToRadians(fovDegrees_ / 2.0);
-    const double limit = forwardMeters_;
     p.save();
     p.setClipRect(plot);
-    p.setPen(QPen(QColor("#78a1ea"), 2.0));
-    p.drawLine(map(0, 0), map(-limit * std::tan(halfAngle), limit));
-    p.drawLine(map(0, 0), map(limit * std::tan(halfAngle), limit));
-    p.setPen(QPen(QColor("#5788af"), 1.0, Qt::DashLine));
-    const double circles = std::min(5.0, std::floor(forwardMeters_ / 20.0));
-    for (int i = 1; i <= static_cast<int>(circles); ++i) {
-        const double radius = forwardMeters_ * i / (circles + 1.0);
-        QPainterPath arc;
-        const int steps = 60;
-        for (int k = 0; k <= steps; ++k) {
-            const double a = -halfAngle + k * 2 * halfAngle / steps;
-            const QPointF pos = map(radius * std::sin(a), radius * std::cos(a));
-            if (k == 0) arc.moveTo(pos); else arc.lineTo(pos);
-        }
-        p.drawPath(arc);
-    }
 
     // Vehicle marker at the fixed roadside radar origin.
     const QPointF radar = map(0, 0);
@@ -169,23 +129,6 @@ MmWaveOverviewWidget::MmWaveOverviewWidget(QWidget* parent) : QWidget(parent) {
     root->setSpacing(9);
     auto* bar = new QHBoxLayout;
     bar->setSpacing(9);
-    auto* label = new QLabel("坐标范围", this);
-    bar->addWidget(label);
-    lateralRange_ = new QDoubleSpinBox(this);
-    lateralRange_->setRange(5, 300);
-    lateralRange_->setValue(50);
-    lateralRange_->setSuffix(" m（左右）");
-    forwardRange_ = new QDoubleSpinBox(this);
-    forwardRange_->setRange(10, 300);
-    forwardRange_->setValue(100);
-    forwardRange_->setSuffix(" m（前方）");
-    fov_ = new QSpinBox(this);
-    fov_->setRange(20, 180);
-    fov_->setValue(120);
-    fov_->setSuffix(" °扇区");
-    bar->addWidget(lateralRange_);
-    bar->addWidget(forwardRange_);
-    bar->addWidget(fov_);
     auto* showIds = new QCheckBox("目标 ID", this);
     showIds->setChecked(true);
     auto* showSpeeds = new QCheckBox("目标速度", this);
@@ -199,18 +142,8 @@ MmWaveOverviewWidget::MmWaveOverviewWidget(QWidget* parent) : QWidget(parent) {
     targetStatus_ = new QLabel("目标：0   |   CAN：未连接   |   目标数据：等待 MR76 接入", this);
     targetStatus_->setStyleSheet("font-size:13px;color:#46586d;");
     root->addWidget(targetStatus_);
-    connect(lateralRange_, qOverload<double>(&QDoubleSpinBox::valueChanged),
-            this, &MmWaveOverviewWidget::applyRange);
-    connect(forwardRange_, qOverload<double>(&QDoubleSpinBox::valueChanged),
-            this, &MmWaveOverviewWidget::applyRange);
-    connect(fov_, qOverload<int>(&QSpinBox::valueChanged),
-            plot_, &Mr76PlanView::setFieldOfView);
     connect(showIds, &QCheckBox::toggled, plot_, &Mr76PlanView::setShowIds);
     connect(showSpeeds, &QCheckBox::toggled, plot_, &Mr76PlanView::setShowSpeeds);
-}
-
-void MmWaveOverviewWidget::applyRange() {
-    plot_->setRange(lateralRange_->value(), forwardRange_->value());
 }
 
 void MmWaveOverviewWidget::setTargets(const QVector<Mr76TargetDisplay>& targets) {
