@@ -299,3 +299,15 @@ MR76 协议依据：《MR76毫米波雷达通信协议 V1.2（2020-03-07）》�
 - 参考 LaserRadar `SimplePointCloudView::drawHudCoordinateAxes()`，三根箭头从左下角**同一原点**发出，X 红、Y 绿、Z 蓝；根据主场景 yaw/tilt 的相同投影计算方向，坐标轴显示位置和大小不随点云缩放改变。视线几乎正对某个轴时用圆中点标识，而不是错误地显示固定箭头。
 - 坐标系采用半透明底板、加粗线条和更清晰的标签；Helios 16 与 Fairy 48 共用相同坐标系组件。
 - Fairy48 目前 MSOP 只按方位角、距离生成**未标定二维 XY 点**，旋转的是观察角度，所有样本的原始 Z 仍设为 0。要获得真正三维点云，仍需完整的 DIFOP 通道角标定和 XYZ 解码。这次不声称已经完成三维重建。
+
+
+## 激光雷达统一三维坐标与显示组件
+
+Helios 16 与 Fairy 48 已统一为同一个 `LiDARPerception/include/PointCloudView.h` + `src/PointCloudView.cpp` 渲染组件。两款设备的驱动不再分别维护一套 Qt 点云绘图或鼠标事件代码，统一采用 **X前、Y左、Z上（米）**，并共用左下角 XYZ 坐标轴、三维地面网格、左键旋转、滚轮缩放和双击复位。
+
+- Helios 16 的解码器内部轴约定 x右/y前/z上，传入公共接口前转换为 `{X=y, Y=-x, Z=z}`。
+- Fairy 48 的现有 MSOP 解析仅输出方位角和距离，因尚未补齐 DIFOP 每通道角度等完整校准，继续输出 `{X=distance*cos(azimuth), Y=distance*sin(azimuth), Z=0}` **作为未标定平面预览**。这不是厂家已验证的三维坐标，真实 X/Y 轴符号和设备安装姿态还须结合实际校准确认，不能用于真实测距定位或 RSM。
+- `PointCloudView::setCloud(QVector<CloudPointXYZI>)` 为统一数据入口；`setCalibrated(bool)` 标记当前角度校准状态。它目前是 QPainter 投影查看器，不是基于硬件加速的 PCL/OpenGL 大规模点云显示器。
+- 添加了 `point_cloud_view` 离屏绘制测试，分别用非零 XYZ 和 Z=0 预览数据检查共用视图。
+
+后续完善 Fairy 48 的 DIFOP 垂直/水平角解析及逐通道 XYZ 解码后，只要给同一 `setCloud()` 接口提供完整 XYZ 数据，就能直接显示真实三维点云，无需第二套界面。
