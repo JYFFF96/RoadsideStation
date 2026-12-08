@@ -34,6 +34,8 @@ private:
     void rebuildCameraTiles();
     void addCamera();
     void addLidar();
+    void addMmWave();
+    void refreshMmWavePage();
     void refreshLidarPage();
     void editSelectedDevice();
     void removeSelectedDevice();
@@ -49,6 +51,9 @@ private:
     QWidget* cameraPage_ = nullptr;
     QWidget* listPage_ = nullptr;
     QWidget* lidarPage_ = nullptr;
+    QWidget* mmWavePage_ = nullptr;
+    QLabel* mmWaveSummary_ = nullptr;
+    QVBoxLayout* mmWaveContentLayout_ = nullptr;
     QWidget* lidarViewer_ = nullptr;
     QVBoxLayout* lidarContentLayout_ = nullptr;
     QLabel* lidarSummary_ = nullptr;
