@@ -32,6 +32,23 @@ int main(int argc, char** argv) {
     assert(LidarInventory::cameraCount(devices) == 1);
     assert(LidarInventory::lidarCount(devices) == 1);
     assert(LidarInventory::mmWaveCount(devices) == 1);
+    assert(LidarInventory::canAddMmWave(devices));
+    QJsonObject second = radar;
+    second["name"] = "毫米波雷达2";
+    second["sensor_id"] = 1;
+    second["id"] = "mr76-b";
+    assert(!LidarInventory::mmWaveHasBusIdConflict(devices, second));
+    QJsonObject duplicate = second;
+    duplicate["sensor_id"] = 0;
+    assert(LidarInventory::mmWaveHasBusIdConflict(devices, duplicate));
+    devices.append(second);
+    assert(LidarInventory::mmWaveCount(devices) == 2);
+    assert(!LidarInventory::canAddMmWave(devices));
+    assert(LidarInventory::cameraCount(devices) == 1);
+    assert(LidarInventory::lidarCount(devices) == 1);
+    assert(!LidarInventory::mmWaveHasBusIdConflict(devices, second, "mr76-b"));
+    devices.removeAt(devices.size()-1);
+    assert(LidarInventory::canAddMmWave(devices));
 
     QJsonObject edit = radar;
     edit["name"] = "路侧雷达-A";
