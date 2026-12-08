@@ -69,8 +69,8 @@ void PointCloudView::paintEvent(QPaintEvent*) {
     painter.drawLine(project(0, -150, 0), project(0, 150, 0));
 
     // Cap UI painting cost independently of wire protocol or channel count.
-    const int stride = std::max(1, points_.size() / 35000);
-    for (int i = 0; i < points_.size(); i += stride) {
+    const qsizetype stride = std::max<qsizetype>(1, points_.size() / 35000);
+    for (qsizetype i = 0; i < points_.size(); i += stride) {
         const CloudPointXYZI& pt = points_.at(i);
         if (!std::isfinite(pt.x) || !std::isfinite(pt.y) ||
             !std::isfinite(pt.z)) continue;
