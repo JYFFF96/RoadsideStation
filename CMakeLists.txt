@@ -16,6 +16,7 @@ add_executable(RoadsideStation
     App/RoadsideMainWindow.h
     App/CameraAddress.h
     App/LidarDeviceDialog.h
+    App/MmWaveDeviceDialog.h
     App/LidarInventory.h
     LiDARPerception/src/FairyMonitorWindow.cpp
     LiDARPerception/include/FairyMonitorWindow.h
@@ -46,6 +47,11 @@ if(BUILD_TESTING)
     target_include_directories(test_lidar_inventory PRIVATE App)
     target_link_libraries(test_lidar_inventory PRIVATE Qt6::Core)
     add_test(NAME lidar_inventory COMMAND test_lidar_inventory)
+
+    add_executable(test_mr76_device App/tests/test_mr76_device.cpp)
+    target_include_directories(test_mr76_device PRIVATE App)
+    target_link_libraries(test_mr76_device PRIVATE Qt6::Widgets)
+    add_test(NAME mr76_device COMMAND test_mr76_device)
 
     add_executable(test_camera_address App/tests/test_camera_address.cpp)
     target_include_directories(test_camera_address PRIVATE App)
