@@ -6,6 +6,7 @@
 #include "LidarDeviceDialog.h"
 #include "LidarInventory.h"
 #include "MmWaveDeviceDialog.h"
+#include "MmWaveOverviewWidget.h"
 
 #include <QComboBox>
 #include <QDialog>
@@ -673,40 +674,29 @@ void RoadsideMainWindow::refreshMmWavePage() {
     mmWaveSummary_->setText(QString("已添加 MR76 毫米波雷达：%1 台 | 接口：CAN | 状态：尚未接入 CAN 驱动").arg(count));
 
     auto* container = new QWidget(mmWavePage_);
-    auto* list = new QVBoxLayout(container);
-    list->setContentsMargins(14, 14, 14, 14);
-    list->setSpacing(12);
+    auto* panel = new QVBoxLayout(container);
+    panel->setContentsMargins(0, 0, 0, 0);
+    panel->setSpacing(10);
     if (count == 0) {
-        auto* empty = new QLabel("尚未添加毫米波雷达。请点击右上角「添加毫米波雷达」。", container);
-        empty->setAlignment(Qt::AlignCenter);
-        empty->setStyleSheet("color:#64748b;font-size:15px;");
-        list->addWidget(empty);
+        auto* info = new QLabel("尚未添加 MR76 雷达。可先配置视图，添加后保留监控界面。", container);
+        info->setStyleSheet("color:#64748b;font-size:14px;");
+        panel->addWidget(info);
     } else {
         for (const auto& entry : devices_) {
-            const QJsonObject device = entry.toObject();
+            const auto device = entry.toObject();
             if (!LidarInventory::isMmWave(device)) continue;
-            auto* item = new QLabel(
-                QString("%1  |  MR76  |  CAN: %2  |  通道: %3  |  %4 kbps  |  Sensor ID: %5"
-                        "\n安装高度: %6 m  |  偏航: %7°  |  俯仰: %8°  |  当前未连接")
-                .arg(device.value("name").toString())
-                .arg(device.value("can_interface").toString())
-                .arg(device.value("can_channel").toInt())
-                .arg(device.value("baud_rate").toInt(500000) / 1000)
-                .arg(device.value("sensor_id").toInt())
-                .arg(device.value("height_m").toDouble(5.0))
-                .arg(device.value("yaw_deg").toDouble())
-                .arg(device.value("pitch_deg").toDouble()), container);
-            item->setWordWrap(true);
-            item->setStyleSheet("color:#203047;background:#f1f5f9;border:1px solid #dbe3eb;border-radius:8px;padding:16px;font-size:14px;");
-            list->addWidget(item);
+            auto* info = new QLabel(
+                QString("%1  |  MR76  |  CAN: %2  |  %3 kbps  |  Sensor ID: %4  |  安装高度: %5m")
+                    .arg(device.value("name").toString())
+                    .arg(device.value("can_interface").toString("can0"))
+                    .arg(device.value("baud_rate").toInt(500000) / 1000)
+                    .arg(device.value("sensor_id").toInt())
+                    .arg(device.value("height_m").toDouble(5)), container);
+            info->setStyleSheet("font-size:13px;color:#34465c;");
+            info->setWordWrap(true);
+            panel->addWidget(info);
         }
     }
-    auto* help = new QLabel(
-        "提示：此版本仅保存 MR76 设备配置，未发送 CAN 命令、未开始接收 0x60A/0x60B 目标数据。"
-        "如需修改或删除，请前往「设备列表」。", container);
-    help->setWordWrap(true);
-    help->setStyleSheet("color:#64748b;");
-    list->addWidget(help);
-    list->addStretch();
+    panel->addWidget(new MmWaveOverviewWidget(container), 1);
     mmWaveContentLayout_->addWidget(container, 1);
 }
