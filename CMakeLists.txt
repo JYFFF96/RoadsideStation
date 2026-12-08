@@ -47,6 +47,14 @@ if(BUILD_TESTING)
     target_include_directories(test_helios16_protocol PRIVATE LiDARPerception/include)
     add_test(NAME helios16_protocol COMMAND test_helios16_protocol)
 
+    add_executable(test_point_cloud_view
+        LiDARPerception/tests/test_point_cloud_view.cpp
+        LiDARPerception/src/PointCloudView.cpp
+    )
+    target_include_directories(test_point_cloud_view PRIVATE LiDARPerception/include)
+    target_link_libraries(test_point_cloud_view PRIVATE Qt6::Widgets)
+    add_test(NAME point_cloud_view COMMAND test_point_cloud_view)
+
     add_executable(test_lidar_inventory App/tests/test_lidar_inventory.cpp)
     target_include_directories(test_lidar_inventory PRIVATE App)
     target_link_libraries(test_lidar_inventory PRIVATE Qt6::Core)
