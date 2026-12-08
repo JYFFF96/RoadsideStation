@@ -1,71 +1,78 @@
 #pragma once
-// Corner orientation indicator adapted to QPainter from LaserRadar's
-// SimplePointCloudView::drawHudCoordinateAxes approach.
-// X red / Y green / Z blue; this is a screen-space HUD, not world geometry.
+// View-synchronized XYZ orientation indicator based on LaserRadar's
+// SimplePointCloudView::drawHudCoordinateAxes(). Drawn in screen coordinates,
+// always visible above the scene, with X-red / Y-green / Z-blue.
 #include <QColor>
 #include <QFont>
 #include <QPainter>
 #include <QPointF>
 #include <QPolygonF>
 #include <QRect>
-#include <QtGlobal>
 #include <cmath>
 
 namespace PointCloudAxisHud {
 
-inline void arrow(QPainter& painter, const QPointF& origin,
-                  QPointF direction, const QColor& color, const QString& label) {
-    const qreal magnitude = std::hypot(direction.x(), direction.y());
-    if (magnitude < 1e-4) return;
-    const QPointF unit(direction.x() / magnitude, direction.y() / magnitude);
-    const QPointF end = origin + direction;
-    const QPointF normal(-unit.y(), unit.x());
+inline void drawAxis(QPainter& painter, QPointF origin, QPointF projected,
+                     const QColor& color, const QString& letter) {
+    const qreal magnitude = std::hypot(projected.x(), projected.y());
+    if (magnitude < 0.075) {
+        // The axis points almost straight at the camera. Show a concentric
+        // sight instead of an arbitrary arrow whose angle would be unstable.
+        painter.setPen(QPen(color, 2.0));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawEllipse(origin, 7, 7);
+        painter.setBrush(color);
+        painter.drawEllipse(origin, 2.5, 2.5);
+        painter.drawText(origin + QPointF(11, -9), letter);
+        return;
+    }
+    const QPointF direction = projected / magnitude;
+    const QPointF perpendicular(-direction.y(), direction.x());
+    const QPointF end = origin + direction * 52.0;
+
     painter.setPen(QPen(color, 2.5, Qt::SolidLine, Qt::RoundCap));
     painter.drawLine(origin, end);
     painter.setPen(Qt::NoPen);
     painter.setBrush(color);
     painter.drawPolygon(QPolygonF{
-        end,
-        end - unit * 8.0 + normal * 4.0,
-        end - unit * 8.0 - normal * 4.0
+        end, end - direction * 9.0 + perpendicular * 4.3,
+        end - direction * 9.0 - perpendicular * 4.3
     });
     painter.setPen(color);
-    painter.drawText(end + unit * 13.0 + QPointF(-4.0, 5.0), label);
+    painter.drawText(end + direction * 11.0 + QPointF(-4.0, 5.0), letter);
 }
 
-// x/y/zScreen are the projected directions of the sensor's positive axes,
-// expressed in Qt screen coordinates (+Y goes down). A missing Z projection
-// is drawn as a dot-in-circle to indicate it points out of the XY screen.
+// All axes share ONE origin and exactly follow the scene's orientation.
+// Qt screen coordinates: positive y down. The caller supplies projected
+// unit vectors (without scene zoom): that decouples HUD size from cloud zoom.
 inline void draw(QPainter& painter, const QRect& area,
                  QPointF xScreen, QPointF yScreen, QPointF zScreen,
                  bool zOutOfScreen = false) {
-    if (area.width() < 150 || area.height() < 130) return;
+    if (area.width() < 220 || area.height() < 210) return;
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing, true);
     painter.setClipRect(area);
-    const QPointF origin(area.left() + 79.0, area.bottom() - 77.0);
-    const qreal scale = 42.0;
+
+    const QRectF panel(area.left() + 12.0, area.bottom() - 174.0, 170.0, 150.0);
+    painter.setPen(QPen(QColor(100, 125, 148, 70), 1));
+    painter.setBrush(QColor(7, 15, 25, 150));
+    painter.drawRoundedRect(panel, 8, 8);
+
     QFont font = painter.font();
     font.setBold(true);
-    font.setPointSize(10);
+    font.setPointSize(11);
     painter.setFont(font);
-    auto scaled = [scale](const QPointF& d) { return d * scale; };
-    arrow(painter, origin, scaled(xScreen), QColor(255, 75, 75), "X");
-    arrow(painter, origin, scaled(yScreen), QColor(60, 220, 95), "Y");
-    if (zOutOfScreen) {
-        const QPointF dotPosition = origin + QPointF(-18.0, 18.0);
-        painter.setPen(QPen(QColor(65, 130, 255), 2));
-        painter.setBrush(Qt::NoBrush);
-        painter.drawEllipse(dotPosition, 7.0, 7.0);
-        painter.setBrush(QColor(65, 130, 255));
-        painter.drawEllipse(dotPosition, 2.5, 2.5);
-        painter.drawText(dotPosition + QPointF(-5.0, 23.0), "Z");
-    } else {
-        arrow(painter, origin, scaled(zScreen), QColor(70, 145, 255), "Z");
-    }
-    painter.setPen(QColor("#e0e9f2"));
-    painter.setBrush(QColor("#e0e9f2"));
+    const QPointF origin(panel.left() + 77.0, panel.top() + 82.0);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor("#e7f0fc"));
     painter.drawEllipse(origin, 3.0, 3.0);
+
+    drawAxis(painter, origin, xScreen, QColor("#ff5656"), "X");
+    drawAxis(painter, origin, yScreen, QColor("#4af078"), "Y");
+    if (zOutOfScreen)
+        drawAxis(painter, origin, QPointF(), QColor("#5b9aff"), "Z");
+    else
+        drawAxis(painter, origin, zScreen, QColor("#5b9aff"), "Z");
     painter.restore();
 }
 } // namespace PointCloudAxisHud
