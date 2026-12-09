@@ -6,6 +6,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets Network)
+# Optional: embedded RSU management web portal (install qt6-webengine-dev on Ubuntu).
+find_package(Qt6 QUIET COMPONENTS WebEngineWidgets)
 find_package(OpenCV REQUIRED COMPONENTS core imgproc videoio)
 
 set_source_files_properties(Camera/python/inference_server.py PROPERTIES HEADER_FILE_ONLY TRUE)
@@ -17,6 +19,7 @@ add_executable(RoadsideStation
     App/CameraAddress.h
     App/LidarDeviceDialog.h
     App/MmWaveDeviceDialog.h
+    App/RsuDeviceDialog.h
     App/MmWaveOverviewWidget.h
     App/MmWaveOverviewWidget.cpp
     App/LidarInventory.h
@@ -36,6 +39,10 @@ add_executable(RoadsideStation
 target_compile_definitions(RoadsideStation PRIVATE ROADSIDESTATION_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(RoadsideStation PRIVATE LiDARPerception/include Camera/include App ${OpenCV_INCLUDE_DIRS})
 target_link_libraries(RoadsideStation PRIVATE Qt6::Widgets Qt6::Network ${OpenCV_LIBS})
+if(TARGET Qt6::WebEngineWidgets)
+    target_link_libraries(RoadsideStation PRIVATE Qt6::WebEngineWidgets)
+    target_compile_definitions(RoadsideStation PRIVATE ROADSIDESTATION_HAS_WEBENGINE=1)
+endif()
 
 include(CTest)
 if(BUILD_TESTING)
