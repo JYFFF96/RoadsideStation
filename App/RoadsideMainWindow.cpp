@@ -13,6 +13,7 @@
 #include <QWebEnginePage>
 #endif
 #include <QDesktopServices>
+#include <QAuthenticator>
 #include <QHostAddress>
 
 #include <QComboBox>
@@ -902,7 +903,19 @@ void RoadsideMainWindow::selectRsu(const QJsonObject& device) {
     rsuBody_->addWidget(line);
 #ifdef ROADSIDESTATION_HAS_WEBENGINE
     auto* browser = new QWebEngineView(rsuPage_);
-    browser->setUrl(url);  // Do not put credentials into URL or inject into forms.
+    // Support HTTP Basic/Digest authentication on this device only.
+    // HTML form-based login remains user-driven (device-specific).
+    const QString loginUser = device.value("username").toString();
+    const QString loginPassword = device.value("password").toString();
+    connect(browser->page(), &QWebEnginePage::authenticationRequired,
+            browser, [url, loginUser, loginPassword](const QUrl& request, QAuthenticator* auth) {
+        if (auth && !loginUser.isEmpty() && request.host() == url.host() &&
+            request.port(80) == url.port(80) && request.scheme() == url.scheme()) {
+            auth->setUser(loginUser);
+            auth->setPassword(loginPassword);
+        }
+    });
+    browser->setUrl(url);  // Credentials never go into URL or HTML scripts.
     rsuBody_->addWidget(browser, 1);
 #else
     auto* panel = new QWidget(rsuPage_);
