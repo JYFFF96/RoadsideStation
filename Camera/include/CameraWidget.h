@@ -3,6 +3,7 @@
 #include <QImage>
 #include <QByteArray>
 #include <QLabel>
+#include <QPointer>
 #include <QWidget>
 #include <QThread>
 #include <QProcess>
@@ -12,6 +13,8 @@
 #include <QString>
 #include <QStringList>
 #include <atomic>
+
+class QDialog;
 
 class CameraWorker final : public QThread {
     Q_OBJECT
@@ -40,6 +43,8 @@ public:
     explicit CameraWidget(const QStringList& sources, QWidget* parent = nullptr);
     void setCameraName(const QString& name);
     ~CameraWidget() override;
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
 private slots:
     void startCamera();
     void showFrame(const QImage& frame);
@@ -51,9 +56,13 @@ private:
     QString loadSource() const;
     QStringList sources_;
     void updateDisplay();
+    void showExpandedVideo();
     QLabel* cameraName_ = nullptr;
     QLabel* video_ = nullptr;
     QLabel* detectionStats_ = nullptr;
+    QPointer<QDialog> expandedDialog_;
+    QPointer<QLabel> expandedVideo_;
+    QPointer<QLabel> expandedStats_;
     QProcess* inference_ = nullptr;
     QElapsedTimer inferenceClock_;
     QJsonArray detections_;
