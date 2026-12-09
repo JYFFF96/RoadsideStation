@@ -104,10 +104,10 @@ public:
         password_ = new QLineEdit(initial.value("password").toString(), this);
         password_->setEchoMode(QLineEdit::Password);
         latitude_ = new QLineEdit(initial.value("latitude").toString(), this);
-        latitude_->setPlaceholderText("纬度 -90～90，例如：36.1250026（可选）");
+        latitude_->setPlaceholderText("纬度 -90～90，例如：36.1250026（必填）");
         longitude_ = new QLineEdit(initial.value("longitude").toString(), this);
-        longitude_->setPlaceholderText("经度 -180～180，例如：120.4511276（可选）");
-        // Restrict typing/pasting to decimal degrees; keep both fields optional.
+        longitude_->setPlaceholderText("经度 -180～180，例如：120.4511276（必填）");
+        // Restrict typing/pasting to decimal degrees; both coordinates are mandatory.
         // Use the C locale for WGS84 coordinate strings (dot as decimal separator).
         auto makeCoordinateValidator = [this](double bottom, double top) {
             auto* validator = new QDoubleValidator(bottom, top, 8, this);
@@ -119,7 +119,7 @@ public:
         };
         latitude_->setValidator(makeCoordinateValidator(-90.0, 90.0));
         longitude_->setValidator(makeCoordinateValidator(-180.0, 180.0));
-        latitude_->setToolTip("WGS84 纬度：-90～90，最多8位小数，留空表示未设置");
+        latitude_->setToolTip("WGS84 纬度：-90～90，最多8位小数，必填");
         longitude_->setToolTip("WGS84 经度：-180～180，最多8位小数，留空表示未设置");
         form->addRow("设备名称：", name_);
         form->addRow("IP / 完整RTSP：", address_);
@@ -127,10 +127,10 @@ public:
         form->addRow("厂商 / 格式：", vendor_);
         form->addRow("用户名：", username_);
         form->addRow("密码：", password_);
-        form->addRow("WGS84纬度：", latitude_);
-        form->addRow("WGS84经度：", longitude_);
+        form->addRow("WGS84纬度 *：", latitude_);
+        form->addRow("WGS84经度 *：", longitude_);
         root->addLayout(form);
-        auto* info = new QLabel("只输入 IP 时根据厂商生成地址；完整 RTSP 则优先使用你填写的地址。\n密码仅保存在本机用户配置，不在表格或日志中显示。", this);
+        auto* info = new QLabel("只输入 IP 时根据厂商生成地址；完整 RTSP 则优先使用你填写的地址。\n摄像机 WGS84 经纬度为必填项，用于后续位置和运动方向计算。\n密码仅保存在本机用户配置，不在表格或日志中显示。", this);
         info->setStyleSheet("color: #64748b;");
         info->setWordWrap(true);
         root->addWidget(info);
@@ -151,7 +151,13 @@ public:
             const auto validCoordinate = [this](QLineEdit* field, double min, double max,
                                                  const QString& name) -> bool {
                 const QString text = field->text().trimmed();
-                if (text.isEmpty()) return true; // Both coordinates are optional.
+                if (text.isEmpty()) {
+                    QMessageBox::warning(this, name + "必填",
+                        QString("请填写摄像机的 WGS84 %1，范围为 %2 到 %3。")
+                            .arg(name).arg(min).arg(max));
+                    field->setFocus();
+                    return false;
+                }
                 bool ok = false;
                 const double value = QLocale::c().toDouble(text, &ok);
                 if (!ok || !std::isfinite(value) || value < min || value > max ||
@@ -485,7 +491,11 @@ void RoadsideMainWindow::refreshDeviceTable() {
                          .arg(item.value("yaw_deg").toDouble(0))
                          .arg(item.value("pitch_deg").toDouble(0))
                    : lidar ? QString("高度 %1 m").arg(item.value("height_m").toDouble(5.0))
-                           : item.value("latitude").toString() + ", " + item.value("longitude").toString()
+                           : (item.value("latitude").toString().trimmed().isEmpty() ||
+                              item.value("longitude").toString().trimmed().isEmpty()
+                                  ? QStringLiteral("未设置（请修改设备补全经纬度）")
+                                  : item.value("latitude").toString() + ", " +
+                                    item.value("longitude").toString())
         };
         for (int col = 0; col < columns.size(); ++col) {
             auto* cell = new QTableWidgetItem(columns[col]);
