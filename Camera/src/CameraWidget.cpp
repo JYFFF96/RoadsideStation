@@ -15,6 +15,10 @@
 #include <QFileInfo>
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDialog>
+#include <QEvent>
+#include <QMouseEvent>
+#include <QSizePolicy>
 #include <QVBoxLayout>
 #include <QTimer>
 
@@ -114,6 +118,9 @@ CameraWidget::CameraWidget(const QStringList& sources, QWidget* parent)
     video_->setAlignment(Qt::AlignCenter);
     video_->setMinimumSize(400, 260);
     video_->setStyleSheet("QLabel { background: #101923; color: #cbd5e1; }");
+    video_->setCursor(Qt::PointingHandCursor);
+    video_->setToolTip("双击单独查看此摄像机的视频");
+    video_->installEventFilter(this);
     root->addWidget(video_, 1);
     detectionStats_ = new QLabel("目标：0 | 人:0 自行车:0 汽车:0 摩托车:0 公交车:0 卡车:0", this);
     detectionStats_->setWordWrap(true);
@@ -206,8 +213,15 @@ void CameraWidget::updateDisplay() {
             painter.drawText(QPoint(box.left(), textY), caption);
         }
     }
-    video_->setPixmap(QPixmap::fromImage(annotated).scaled(
+    // One decoded frame / one inference pipeline, rendered into both views.
+    const QPixmap live = QPixmap::fromImage(annotated);
+    video_->setPixmap(live.scaled(
         video_->size(), Qt::KeepAspectRatio, Qt::FastTransformation));
+    if (expandedVideo_) {
+        expandedVideo_->setPixmap(live.scaled(
+            expandedVideo_->size(), Qt::KeepAspectRatio,
+            Qt::SmoothTransformation));
+    }
 }
 
 void CameraWidget::startDetection() {
@@ -288,6 +302,7 @@ void CameraWidget::readInferenceResults() {
             .arg(counts.value("person").toInt()).arg(counts.value("bicycle").toInt())
             .arg(counts.value("car").toInt()).arg(counts.value("motorcycle").toInt())
             .arg(counts.value("bus").toInt()).arg(counts.value("truck").toInt()));
+        if (expandedStats_) expandedStats_->setText(detectionStats_->text());
         updateDisplay();
     }
 }
@@ -302,4 +317,56 @@ void CameraWidget::readInferenceErrors() {
 
 void CameraWidget::setCameraName(const QString& name) {
     if (cameraName_) cameraName_->setText(name);
+}
+
+bool CameraWidget::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == video_ && event->type() == QEvent::MouseButtonDblClick) {
+        const auto* mouse = static_cast<QMouseEvent*>(event);
+        if (mouse->button() == Qt::LeftButton) {
+            showExpandedVideo();
+            return true;
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void CameraWidget::showExpandedVideo() {
+    if (expandedDialog_) {
+        expandedDialog_->showNormal();
+        expandedDialog_->raise();
+        expandedDialog_->activateWindow();
+        return;
+    }
+
+    // This is a separate non-modal window; it DOES NOT create another
+    // CameraWorker, VideoCapture, or YOLO process.
+    auto* dialog = new QDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowTitle(QString("实时视频 - %1").arg(cameraName_->text()));
+    dialog->setMinimumSize(640, 440);
+    dialog->resize(1100, 740);
+
+    auto* layout = new QVBoxLayout(dialog);
+    auto* title = new QLabel(cameraName_->text(), dialog);
+    title->setStyleSheet("font-size:17px;font-weight:700;color:#223247;");
+    layout->addWidget(title);
+    auto* picture = new QLabel("等待视频流", dialog);
+    picture->setAlignment(Qt::AlignCenter);
+    picture->setMinimumSize(320, 220);
+    picture->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    picture->setStyleSheet("QLabel { background:#101923;color:#cbd5e1; }");
+    layout->addWidget(picture, 1);
+    auto* counts = new QLabel(detectionStats_->text(), dialog);
+    counts->setWordWrap(true);
+    layout->addWidget(counts);
+
+    expandedDialog_ = dialog;
+    expandedVideo_ = picture;
+    expandedStats_ = counts;
+    // Show the latest frame immediately; subsequent frames update both views.
+    if (const QPixmap pixmap = video_->pixmap(Qt::ReturnByValue); !pixmap.isNull()) {
+        picture->setPixmap(pixmap.scaled(picture->size(),
+                          Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    }
+    dialog->show();
 }
