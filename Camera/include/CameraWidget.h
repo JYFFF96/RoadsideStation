@@ -4,7 +4,6 @@
 #include <QByteArray>
 #include <QLabel>
 #include <QPointer>
-#include <QPushButton>
 #include <QWidget>
 #include <QThread>
 #include <QProcess>
@@ -62,7 +61,6 @@ private:
     QLabel* video_ = nullptr;
     QLabel* detectionStats_ = nullptr;
     QPointer<QDialog> expandedDialog_;
-    QPointer<QPushButton> expandedMaximizeButton_;
     QPointer<QLabel> expandedVideo_;
     QPointer<QLabel> expandedStats_;
     QProcess* inference_ = nullptr;
