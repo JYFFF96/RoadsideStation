@@ -363,10 +363,7 @@ void CameraWidget::showExpandedVideo() {
     expandedDialog_ = dialog;
     expandedVideo_ = picture;
     expandedStats_ = counts;
-    // Show the latest frame immediately; subsequent frames update both views.
-    if (const QPixmap pixmap = video_->pixmap(Qt::ReturnByValue); !pixmap.isNull()) {
-        picture->setPixmap(pixmap.scaled(picture->size(),
-                          Qt::KeepAspectRatio, Qt::SmoothTransformation));
-    }
     dialog->show();
+    // Show the latest annotated frame immediately, if available.
+    updateDisplay();
 }
