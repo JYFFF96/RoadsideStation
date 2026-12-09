@@ -475,7 +475,9 @@ void RoadsideMainWindow::refreshDeviceTable() {
 void RoadsideMainWindow::rebuildCameraTiles() {
     if (!cameraGrid_ || !cameraScroll_) return;
     const int width = cameraScroll_->viewport()->width();
-    const int desiredColumns = width >= 1250 ? 3 : (width >= 730 ? 2 : 1);
+    // Never exceed two cameras per row; switch to one when the viewport
+    // cannot accommodate two videos with their minimum sizes.
+    const int desiredColumns = width >= 860 ? 2 : 1;
     const int count = LidarInventory::cameraCount(devices_);
     if (gridColumns_ == desiredColumns && tiles_.size() == count) return;
     gridColumns_ = desiredColumns;
