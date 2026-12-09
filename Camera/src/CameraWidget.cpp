@@ -16,8 +16,6 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDialog>
-#include <QHBoxLayout>
-#include <QPushButton>
 #include <QEvent>
 #include <QMouseEvent>
 #include <QSizePolicy>
@@ -322,12 +320,6 @@ void CameraWidget::setCameraName(const QString& name) {
 }
 
 bool CameraWidget::eventFilter(QObject* watched, QEvent* event) {
-    if (watched == expandedDialog_ && event->type() == QEvent::WindowStateChange) {
-        if (expandedMaximizeButton_) {
-            expandedMaximizeButton_->setText(expandedDialog_->isMaximized()
-                ? "还原窗口" : "最大化");
-        }
-    }
     if (watched == video_ && event->type() == QEvent::MouseButtonDblClick) {
         const auto* mouse = static_cast<QMouseEvent*>(event);
         if (mouse->button() == Qt::LeftButton) {
@@ -352,25 +344,13 @@ void CameraWidget::showExpandedVideo() {
     dialog->setWindowTitle(QString("实时视频 - %1").arg(cameraName_->text()));
     dialog->setWindowFlags(Qt::Window | Qt::WindowMinMaxButtonsHint |
                            Qt::WindowCloseButtonHint);
-    dialog->installEventFilter(this);
     dialog->setMinimumSize(640, 440);
     dialog->resize(1100, 740);
 
     auto* layout = new QVBoxLayout(dialog);
-    auto* header = new QHBoxLayout;
     auto* title = new QLabel(cameraName_->text(), dialog);
     title->setStyleSheet("font-size:17px;font-weight:700;color:#223247;");
-    header->addWidget(title);
-    header->addStretch();
-    auto* maximize = new QPushButton("最大化", dialog);
-    maximize->setMinimumWidth(92);
-    maximize->setToolTip("切换独立视频窗口最大化/还原");
-    connect(maximize, &QPushButton::clicked, dialog, [dialog] {
-        if (dialog->isMaximized()) dialog->showNormal();
-        else dialog->showMaximized();
-    });
-    header->addWidget(maximize);
-    layout->addLayout(header);
+    layout->addWidget(title);
     auto* picture = new QLabel("等待视频流", dialog);
     picture->setAlignment(Qt::AlignCenter);
     picture->setMinimumSize(320, 220);
@@ -382,7 +362,6 @@ void CameraWidget::showExpandedVideo() {
     layout->addWidget(counts);
 
     expandedDialog_ = dialog;
-    expandedMaximizeButton_ = maximize;
     expandedVideo_ = picture;
     expandedStats_ = counts;
     dialog->show();
