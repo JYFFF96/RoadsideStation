@@ -7,6 +7,13 @@
 #include "LidarInventory.h"
 #include "MmWaveDeviceDialog.h"
 #include "MmWaveOverviewWidget.h"
+#include "RsuDeviceDialog.h"
+#ifdef ROADSIDESTATION_HAS_WEBENGINE
+#include <QWebEngineView>
+#include <QWebEnginePage>
+#endif
+#include <QDesktopServices>
+#include <QHostAddress>
 
 #include <QComboBox>
 #include <QDialog>
@@ -376,7 +383,30 @@ void RoadsideMainWindow::buildUi() {
     mmWaveContentLayout_ = new QVBoxLayout;
     mmWaveLayout->addLayout(mmWaveContentLayout_, 1);
     deviceStack_->addWidget(mmWavePage_);
-    deviceStack_->addWidget(makePlaceholder("RSU", "RSU 管理入口已预留，后续接入 MQTT / PC5。"));
+    // RSU devices are web administration portals; the login belongs to the page.
+    rsuPage_ = new QWidget(deviceStack_);
+    auto* rsuLayout = new QVBoxLayout(rsuPage_);
+    rsuLayout->setContentsMargins(18, 20, 18, 20);
+    auto* rsuHeader = new QHBoxLayout;
+    auto* rsuTitle = new QLabel("RSU", rsuPage_);
+    rsuTitle->setProperty("role", "pageTitle");
+    rsuHeader->addWidget(rsuTitle);
+    rsuHeader->addStretch();
+    auto* rsuAddButton = actionButton("添加新设备（RSU）", "action", rsuPage_);
+    connect(rsuAddButton, &QPushButton::clicked, this, &RoadsideMainWindow::addRsu);
+    rsuHeader->addWidget(rsuAddButton);
+    rsuLayout->addLayout(rsuHeader);
+    auto* rsuPanel = new QFrame(rsuPage_);
+    rsuPanel->setStyleSheet("QFrame {background:white;border:1px solid #e2e8f0;border-radius:9px;}");
+    auto* rsuPanelLayout = new QVBoxLayout(rsuPanel);
+    rsuPanelLayout->setContentsMargins(12, 12, 12, 12);
+    rsuTabs_ = new QHBoxLayout;
+    rsuTabs_->setSpacing(8);
+    rsuPanelLayout->addLayout(rsuTabs_);
+    rsuBody_ = new QVBoxLayout;
+    rsuPanelLayout->addLayout(rsuBody_, 1);
+    rsuLayout->addWidget(rsuPanel, 1);
+    deviceStack_->addWidget(rsuPage_);
 
     listPage_ = new QWidget(deviceStack_);
     auto* listLayout = new QVBoxLayout(listPage_);
@@ -393,6 +423,7 @@ void RoadsideMainWindow::buildUi() {
     addMenu->addAction("摄像机", this, &RoadsideMainWindow::addCamera);
     addMenu->addAction("激光雷达", this, &RoadsideMainWindow::addLidar);
     addMenu->addAction("毫米波雷达", this, &RoadsideMainWindow::addMmWave);
+    addMenu->addAction("RSU", this, &RoadsideMainWindow::addRsu);
     add->setMenu(addMenu);
     connect(edit, &QPushButton::clicked, this, &RoadsideMainWindow::editSelectedDevice);
     connect(remove, &QPushButton::clicked, this, &RoadsideMainWindow::removeSelectedDevice);
@@ -427,6 +458,7 @@ void RoadsideMainWindow::buildUi() {
     refreshDeviceTable();
     refreshLidarPage();
     refreshMmWavePage();
+    refreshRsuPage();
 }
 
 void RoadsideMainWindow::changePrimary(int index) {
@@ -443,6 +475,7 @@ void RoadsideMainWindow::changeCategory(int index) {
         refreshButtonStyle(categoryButtons_[i], i == index);
     deviceStack_->setCurrentIndex(index);
     if (index == 4) refreshDeviceTable();
+    if (index == 3) refreshRsuPage(selectedRsuId_);
     if (index == 0) rebuildCameraTiles();
     if (index == 1 && lidarAddButton_) lidarAddButton_->setEnabled(LidarInventory::canAddLidar(devices_));
 }
@@ -470,6 +503,7 @@ void RoadsideMainWindow::refreshDeviceTable() {
         }
         const bool lidar = LidarInventory::isLidar(item);
         const bool mmWave = LidarInventory::isMmWave(item);
+        const bool rsu = item.value("type").toString() == "RSU";
         const QString model = item.value("model").toString();
         const QString modelLabel = model == "Helios16" ? "Helios 16" :
                                    model == "Fairy48" ? "Fairy 48" : model;
@@ -485,7 +519,7 @@ void RoadsideMainWindow::refreshDeviceTable() {
                          .arg(item.value("can_channel").toInt(0))
                          .arg(item.value("sensor_id").toInt(0))
                    : lidar ? modelLabel + QString(" / DIFOP %1").arg(item.value("difop_port").toInt(7788))
-                           : item.value("vendor").toString(),
+                           : rsu ? QStringLiteral("Web管理页面") : item.value("vendor").toString(),
             mmWave ? QString("高度 %1m / 偏航 %2° / 俯仰 %3°")
                          .arg(item.value("height_m").toDouble(5.0))
                          .arg(item.value("yaw_deg").toDouble(0))
@@ -566,7 +600,12 @@ void RoadsideMainWindow::editSelectedDevice() {
     QJsonObject edited;
     const bool isLidar = LidarInventory::isLidar(current);
     const bool isMmWave = LidarInventory::isMmWave(current);
-    if (isMmWave) {
+    const bool isRsu = current.value("type").toString() == "RSU";
+    if (isRsu) {
+        RsuDeviceDialog dialog(this, current);
+        if (dialog.exec() != QDialog::Accepted) return;
+        edited = dialog.deviceObject();
+    } else if (isMmWave) {
         MmWaveDeviceDialog dialog(this, current);
         if (dialog.exec() != QDialog::Accepted) return;
         edited = dialog.deviceObject();
@@ -592,6 +631,8 @@ void RoadsideMainWindow::editSelectedDevice() {
         refreshLidarPage();
     } else if (isMmWave) {
         refreshMmWavePage();
+    } else if (isRsu) {
+        refreshRsuPage(edited.value("id").toString());
     } else {
         // Recreate camera previews only when their RTSP source has changed.
         for (auto* tile : tiles_) tile->deleteLater();
@@ -611,6 +652,7 @@ void RoadsideMainWindow::removeSelectedDevice() {
         return;
     const bool lidar = LidarInventory::isLidar(devices_.at(index).toObject());
     const bool mmWave = LidarInventory::isMmWave(devices_.at(index).toObject());
+    const bool rsu = devices_.at(index).toObject().value("type").toString() == "RSU";
     devices_.removeAt(index);
     saveDevices();
     refreshDeviceTable();
@@ -618,6 +660,8 @@ void RoadsideMainWindow::removeSelectedDevice() {
         refreshLidarPage();
     } else if (mmWave) {
         refreshMmWavePage();
+    } else if (rsu) {
+        refreshRsuPage();
     } else {
         for (auto* tile : tiles_) tile->deleteLater();
         tiles_.clear();
@@ -775,4 +819,105 @@ void RoadsideMainWindow::refreshMmWavePage() {
         panel->addLayout(views, 1);
     }
     mmWaveContentLayout_->addWidget(container, 1);
+}
+
+void RoadsideMainWindow::addRsu() {
+    RsuDeviceDialog dialog(this);
+    if (dialog.exec() != QDialog::Accepted) return;
+    QJsonObject item = dialog.deviceObject();
+    item["id"] = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    devices_.append(item);
+    saveDevices();
+    refreshDeviceTable();
+    refreshRsuPage(item.value("id").toString());
+    changePrimary(0);
+    changeCategory(3);
+}
+
+void RoadsideMainWindow::refreshRsuPage(const QString& requestedId) {
+    if (!rsuTabs_ || !rsuBody_) return;
+    while (QLayoutItem* item = rsuTabs_->takeAt(0)) {
+        if (QWidget* w = item->widget()) delete w;
+        delete item;
+    }
+    while (QLayoutItem* item = rsuBody_->takeAt(0)) {
+        if (QWidget* w = item->widget()) delete w;
+        delete item;
+    }
+    QList<QJsonObject> rsus;
+    for (const auto& value : devices_) {
+        const QJsonObject info = value.toObject();
+        if (info.value("type").toString() == "RSU") rsus.append(info);
+    }
+    if (rsus.isEmpty()) {
+        selectedRsuId_.clear();
+        auto* label = new QLabel("尚未添加 RSU。请点击右上角「添加新设备（RSU）」。", rsuPage_);
+        label->setAlignment(Qt::AlignCenter);
+        label->setStyleSheet("color:#64748b;font-size:15px;");
+        rsuBody_->addWidget(label, 1);
+        return;
+    }
+    QString id = requestedId.isEmpty() ? selectedRsuId_ : requestedId;
+    auto exists = [&rsus](const QString& candidate) {
+        for (const auto& d : rsus)
+            if (d.value("id").toString() == candidate) return true;
+        return false;
+    };
+    if (!exists(id)) id = rsus.front().value("id").toString();
+    selectedRsuId_ = id;
+    QJsonObject selected;
+    for (const auto& rsu : rsus) {
+        const QString deviceId = rsu.value("id").toString();
+        const bool active = deviceId == id;
+        auto* button = new QPushButton(rsu.value("name").toString(), rsuPage_);
+        button->setCheckable(true);
+        button->setChecked(active);
+        button->setStyleSheet(active
+            ? "background:#0b998f;color:white;padding:10px 16px;border:0;border-radius:7px;font-weight:600;"
+            : "background:white;color:#223247;padding:10px 16px;border:1px solid #dbe2ea;border-radius:7px;");
+        connect(button, &QPushButton::clicked, this, [this, deviceId] {
+            if (deviceId != selectedRsuId_) refreshRsuPage(deviceId);
+        });
+        rsuTabs_->addWidget(button);
+        if (active) selected = rsu;
+    }
+    rsuTabs_->addStretch();
+    selectRsu(selected);
+}
+
+void RoadsideMainWindow::selectRsu(const QJsonObject& device) {
+    QHostAddress ip;
+    if (!ip.setAddress(device.value("address").toString())) {
+        rsuBody_->addWidget(new QLabel("RSU IP 地址无效，请在设备列表中修改。", rsuPage_));
+        return;
+    }
+    const QString host = ip.protocol() == QAbstractSocket::IPv6Protocol
+        ? QString("[%1]").arg(ip.toString()) : ip.toString();
+    const int port = device.value("port").toInt(80);
+    const QUrl url(QString("http://%1:%2/").arg(host).arg(port));
+    auto* line = new QLabel(QString("Web管理地址：%1  |  WGS84：%2, %3")
+        .arg(url.toString(), device.value("latitude").toString(),
+             device.value("longitude").toString()), rsuPage_);
+    line->setStyleSheet("color:#475569;font-size:12px;");
+    rsuBody_->addWidget(line);
+#ifdef ROADSIDESTATION_HAS_WEBENGINE
+    auto* browser = new QWebEngineView(rsuPage_);
+    browser->setUrl(url);  // Do not put credentials into URL or inject into forms.
+    rsuBody_->addWidget(browser, 1);
+#else
+    auto* panel = new QWidget(rsuPage_);
+    auto* layout = new QVBoxLayout(panel);
+    auto* note = new QLabel(
+        "当前 Qt 构建未安装 WebEngineWidgets，无法在软件内嵌入 RSU 网页。"
+        "安装 qt6-webengine-dev 后重新配置 CMake 并编译即可显示内嵌管理页面。"
+        "暂时可点击下方按钮在系统浏览器中打开。", panel);
+    note->setWordWrap(true);
+    note->setAlignment(Qt::AlignCenter);
+    layout->addWidget(note);
+    auto* launch = new QPushButton("在浏览器中打开 RSU 管理页面", panel);
+    connect(launch, &QPushButton::clicked, this, [url] { QDesktopServices::openUrl(url); });
+    layout->addWidget(launch, 0, Qt::AlignHCenter);
+    layout->addStretch();
+    rsuBody_->addWidget(panel, 1);
+#endif
 }
