@@ -11,6 +11,8 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QDoubleValidator>
+#include <QLocale>
 #include <QFile>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -40,6 +42,7 @@
 #include <QDir>
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
 const QString kPanelStyle = R"(
@@ -101,9 +104,23 @@ public:
         password_ = new QLineEdit(initial.value("password").toString(), this);
         password_->setEchoMode(QLineEdit::Password);
         latitude_ = new QLineEdit(initial.value("latitude").toString(), this);
-        latitude_->setPlaceholderText("例如：36.1250026，可选");
+        latitude_->setPlaceholderText("纬度 -90～90，例如：36.1250026（可选）");
         longitude_ = new QLineEdit(initial.value("longitude").toString(), this);
-        longitude_->setPlaceholderText("例如：120.4511276，可选");
+        longitude_->setPlaceholderText("经度 -180～180，例如：120.4511276（可选）");
+        // Restrict typing/pasting to decimal degrees; keep both fields optional.
+        // Use the C locale for WGS84 coordinate strings (dot as decimal separator).
+        auto makeCoordinateValidator = [this](double bottom, double top) {
+            auto* validator = new QDoubleValidator(bottom, top, 8, this);
+            validator->setNotation(QDoubleValidator::StandardNotation);
+            QLocale locale = QLocale::c();
+            locale.setNumberOptions(QLocale::RejectGroupSeparator);
+            validator->setLocale(locale);
+            return validator;
+        };
+        latitude_->setValidator(makeCoordinateValidator(-90.0, 90.0));
+        longitude_->setValidator(makeCoordinateValidator(-180.0, 180.0));
+        latitude_->setToolTip("WGS84 纬度：-90～90，最多8位小数，留空表示未设置");
+        longitude_->setToolTip("WGS84 经度：-180～180，最多8位小数，留空表示未设置");
         form->addRow("设备名称：", name_);
         form->addRow("IP / 完整RTSP：", address_);
         form->addRow("RTSP端口：", port_);
@@ -131,19 +148,26 @@ public:
                 QMessageBox::warning(this, "无效视频地址", "请输入有效的 IPv4、域名、[IPv6] 或完整 rtsp:// URL。");
                 return;
             }
-            bool ok = true;
-            if (!latitude_->text().trimmed().isEmpty()) {
-                const double lat = latitude_->text().toDouble(&ok);
-                if (!ok || lat < -90 || lat > 90) {
-                    QMessageBox::warning(this, "纬度无效", "WGS84 纬度范围为 -90 到 90。"); return;
+            const auto validCoordinate = [this](QLineEdit* field, double min, double max,
+                                                 const QString& name) -> bool {
+                const QString text = field->text().trimmed();
+                if (text.isEmpty()) return true; // Both coordinates are optional.
+                bool ok = false;
+                const double value = QLocale::c().toDouble(text, &ok);
+                if (!ok || !std::isfinite(value) || value < min || value > max ||
+                    !field->hasAcceptableInput()) {
+                    QMessageBox::warning(this, name + "无效",
+                        QString("WGS84 %1必须在 %2 到 %3 之间，最多8位小数。")
+                            .arg(name).arg(min).arg(max));
+                    field->setFocus();
+                    field->selectAll();
+                    return false;
                 }
-            }
-            if (!longitude_->text().trimmed().isEmpty()) {
-                const double lon = longitude_->text().toDouble(&ok);
-                if (!ok || lon < -180 || lon > 180) {
-                    QMessageBox::warning(this, "经度无效", "WGS84 经度范围为 -180 到 180。"); return;
-                }
-            }
+                return true;
+            };
+            if (!validCoordinate(latitude_, -90.0, 90.0, "纬度") ||
+                !validCoordinate(longitude_, -180.0, 180.0, "经度"))
+                return;
             accept();
         });
         root->addWidget(buttons);
