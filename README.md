@@ -338,7 +338,7 @@ Helios 16 与 Fairy 48 已统一为同一个 `LiDARPerception/include/PointCloud
 
 「设备管理 → RSU」已加入多设备 Web 管理入口：添加弹窗填写设备名称、IP、Web 管理端口、网页登录用户名/密码、**必填**的 WGS84 纬度（-90～90）和经度（-180～180）。配置信息沿用设备列表本地 JSON，支持在设备列表中分别修改和删除；顶部按设备名称切换，下方加载对应 `http://IP:端口/` 的设备原生管理页面。不对网页内容进行硬编码、抓取替换或模拟设备状态。
 
-- 推荐 Ubuntu 22.04 安装 `sudo apt install qt6-webengine-dev`，随后在 Qt Creator 重新运行 CMake 配置并构建，软件内以 Qt WebEngineWidgets 内嵌页面。
+- 如果使用 **Qt 官方安装器的 Qt 6.7.3 Kit**，请在 Qt MaintenanceTool 中为 **同一 Qt 6.7.3 版本**安装 Qt WebEngine 模块，然后在 Qt Creator 重新运行 CMake 配置并构建。不要混用 Ubuntu 仓库中的 Qt 6.2.4 WebEngine 和官方 Qt 6.7.3 Kit。若整个工程使用 Ubuntu 系统 Qt，则可运行 `sudo apt install qt6-webengine-dev qt6-webengine-dev-tools`。
 - 该依赖为可选：未安装时程序仍能编译，RSU 页显示说明和「在浏览器中打开」按钮。
 - 输入的登录账号密码**仅用于设备 Web 管理登录**：如果设备使用 HTTP Basic/Digest 认证，则仅向相同协议、主机及端口发送 HTTP 认证凭据；如果是网页表单登录，仍需按设备页面手动登录，不能假定所有型号有统一表单或直接自动登录。
 - **安全提醒：** 目前设备凭据与摄像机配置类似，存在本机用户专属配置 JSON 文件中，不应提交到 Git 仓库、公开传播或用于不受信任的网络。设备管理采用 HTTP 时传输可能未加密，建议仅在可信内网访问并优先启用设备支持的 HTTPS。
