@@ -35,6 +35,9 @@ private:
     void addCamera();
     void addLidar();
     void addMmWave();
+    void addRsu();
+    void refreshRsuPage(const QString& selectId = {});
+    void selectRsu(const QJsonObject& device);
     void refreshMmWavePage();
     void refreshLidarPage();
     void editSelectedDevice();
@@ -52,6 +55,10 @@ private:
     QWidget* listPage_ = nullptr;
     QWidget* lidarPage_ = nullptr;
     QWidget* mmWavePage_ = nullptr;
+    QWidget* rsuPage_ = nullptr;
+    QHBoxLayout* rsuTabs_ = nullptr;
+    QVBoxLayout* rsuBody_ = nullptr;
+    QString selectedRsuId_;
     QLabel* mmWaveSummary_ = nullptr;
     QPushButton* mmWaveAddButton_ = nullptr;
     QVBoxLayout* mmWaveContentLayout_ = nullptr;
